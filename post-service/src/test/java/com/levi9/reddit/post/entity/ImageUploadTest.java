@@ -19,6 +19,10 @@ class ImageUploadTest {
     static final byte[] WEBP = "RIFF\0\0\0\0WEBPVP8 ".getBytes(StandardCharsets.US_ASCII);
     static final byte[] TEXT = "hello, I am not an image".getBytes(StandardCharsets.US_ASCII);
 
+    // validate() decodes every image, so these are real files; the arrays above only carry the magic bytes
+    static final byte[] REAL_JPEG = TestImages.jpeg(8, 6);
+    static final byte[] REAL_PNG = TestImages.png(8, 6);
+
     @Test
     void detectsJpegAndPngByTheirBytes() {
         assertThat(ImageType.detect(JPEG)).contains(ImageType.JPEG);
@@ -47,7 +51,7 @@ class ImageUploadTest {
 
     @Test
     void validate_acceptsUpToThreeImagesInOrder() {
-        List<ImageUpload> images = ImageUpload.validate(List.of(PNG, JPEG, PNG));
+        List<ImageUpload> images = ImageUpload.validate(List.of(REAL_PNG, REAL_JPEG, REAL_PNG));
 
         assertThat(images).extracting(ImageUpload::type)
                 .containsExactly(ImageType.PNG, ImageType.JPEG, ImageType.PNG);
@@ -60,25 +64,43 @@ class ImageUploadTest {
 
     @Test
     void validate_moreThanThree_isRejected() {
-        assertThatThrownBy(() -> ImageUpload.validate(List.of(PNG, PNG, PNG, PNG)))
+        assertThatThrownBy(() -> ImageUpload.validate(List.of(REAL_PNG, REAL_PNG, REAL_PNG, REAL_PNG)))
                 .isInstanceOf(TooManyImagesException.class);
     }
 
     @Test
     void validate_notAnImage_namesItsPosition() {
-        assertThatThrownBy(() -> ImageUpload.validate(List.of(PNG, TEXT)))
+        assertThatThrownBy(() -> ImageUpload.validate(List.of(REAL_PNG, TEXT)))
                 .isInstanceOf(UnsupportedImageTypeException.class)
                 .hasMessageContaining("Image 2");
     }
 
     @Test
     void validate_tooLarge_isRejected_exactLimitIsFine() {
-        byte[] atLimit = Arrays.copyOf(PNG, (int) ImageUpload.MAX_BYTES);
-        byte[] overLimit = Arrays.copyOf(PNG, (int) ImageUpload.MAX_BYTES + 1);
+        byte[] atLimit = Arrays.copyOf(REAL_PNG, (int) ImageUpload.MAX_BYTES);
+        byte[] overLimit = Arrays.copyOf(REAL_PNG, (int) ImageUpload.MAX_BYTES + 1);
 
         assertThat(ImageUpload.validate(List.of(atLimit))).hasSize(1);
         assertThatThrownBy(() -> ImageUpload.validate(List.of(overLimit)))
                 .isInstanceOf(ImageTooLargeException.class)
                 .hasMessageContaining("Image 1");
+    }
+
+    @Test
+    void validate_storesTheReencodedImage_notTheUploadedBytes() {
+        byte[] withGps = TestImages.withExif(REAL_JPEG, 1);
+
+        ImageUpload image = ImageUpload.validate(List.of(withGps)).getFirst();
+
+        assertThat(image.type()).isEqualTo(ImageType.JPEG);
+        assertThat(image.content()).isNotEqualTo(withGps);
+        assertThat(TestImages.contains(image.content(), TestImages.CAMERA_MAKE)).isFalse();
+    }
+
+    @Test
+    void validate_onlyMagicBytes_isRejected() {
+        assertThatThrownBy(() -> ImageUpload.validate(List.of(REAL_PNG, PNG)))
+                .isInstanceOf(UnsupportedImageTypeException.class)
+                .hasMessageContaining("Image 2");
     }
 }

@@ -18,6 +18,7 @@ import com.levi9.reddit.post.dto.EditPostDTO;
 import com.levi9.reddit.post.dto.PostDTO;
 import com.levi9.reddit.post.entity.Actor;
 import com.levi9.reddit.post.entity.Post;
+import com.levi9.reddit.post.entity.TestImages;
 import com.levi9.reddit.post.exception.CommunityServiceUnavailableException;
 import com.levi9.reddit.post.exception.CommunityUnavailableException;
 import com.levi9.reddit.post.exception.NotCommunityMemberException;
@@ -119,8 +120,9 @@ class PostCommandServiceTest {
 
     @Nested
     class CreateWithImages {
-        private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1, 2, 3};
-        private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 4, 5};
+        // Real files: images are decoded and re-encoded, so storage receives new bytes (matched by content type)
+        private static final byte[] PNG = TestImages.png(4, 3);
+        private static final byte[] JPEG = TestImages.jpeg(4, 3);
         private static final byte[] TEXT = "not an image".getBytes(StandardCharsets.US_ASCII);
 
         private final CreatePostDTO request = new CreatePostDTO("Hello", null, COMMUNITY);
@@ -144,8 +146,8 @@ class PostCommandServiceTest {
             service.create(request, List.of(PNG, JPEG), AUTHOR);
 
             ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
-            verify(imageStorage).store(keys.capture(), eq(PNG), eq("image/png"));
-            verify(imageStorage).store(keys.capture(), eq(JPEG), eq("image/jpeg"));
+            verify(imageStorage).store(keys.capture(), any(), eq("image/png"));
+            verify(imageStorage).store(keys.capture(), any(), eq("image/jpeg"));
             assertThat(keys.getAllValues().get(0)).matches("posts/[0-9a-f-]{36}\\.png");
             assertThat(keys.getAllValues().get(1)).matches("posts/[0-9a-f-]{36}\\.jpg");
 
@@ -177,13 +179,13 @@ class PostCommandServiceTest {
 
         @Test
         void failedUploadHalfway_deletesWhatWasAlreadyStored() {
-            doThrow(new IllegalStateException("S3 down")).when(imageStorage).store(any(), eq(JPEG), any());
+            doThrow(new IllegalStateException("S3 down")).when(imageStorage).store(any(), any(), eq("image/jpeg"));
 
             assertThatThrownBy(() -> service.create(request, List.of(PNG, JPEG), AUTHOR))
                     .isInstanceOf(IllegalStateException.class);
             verify(posts, never()).save(any());
             ArgumentCaptor<String> firstKey = ArgumentCaptor.forClass(String.class);
-            verify(imageStorage).store(firstKey.capture(), eq(PNG), any());
+            verify(imageStorage).store(firstKey.capture(), any(), eq("image/png"));
 
             complete(TransactionSynchronization.STATUS_ROLLED_BACK);
 
