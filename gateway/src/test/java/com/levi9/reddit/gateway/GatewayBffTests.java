@@ -124,6 +124,7 @@ class GatewayBffTests {
         BACKEND.authorizationByPath.clear();
         BACKEND.cookieByPath.clear();
         BACKEND.forwardedForByPath.clear();
+        BACKEND.revocations.clear();
     }
 
     @Test
@@ -136,7 +137,6 @@ class GatewayBffTests {
                 .andExpect(status().isOk());
 
         assertThat(BACKEND.forwardedForOf("/api/communities")).hasValue("203.0.113.7");
-        BACKEND.revocations.clear();
     }
 
     // --- Logging in ---
@@ -659,7 +659,8 @@ class GatewayBffTests {
      * drops the connection there too.
      */
     private record Backend(HttpServer server, Map<String, String> authorizationByPath,
-                           Map<String, String> cookieByPath, Map<String, String> forwardedForByPath) {
+                           Map<String, String> cookieByPath, Map<String, String> forwardedForByPath,
+                           List<String> revocations) {
         private static final RSAKey KEY = key();
         private static final String ADMIN_TOKEN = jwt("ADMIN", "42", PUBLIC_URL, 900);
         private static final String USER_TOKEN = jwt("USER", "42", PUBLIC_URL, 900);
@@ -694,7 +695,7 @@ class GatewayBffTests {
             try {
                 HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
                 Backend backend = new Backend(server, new ConcurrentHashMap<>(), new ConcurrentHashMap<>(),
-                        new CopyOnWriteArrayList<>());
+                        new ConcurrentHashMap<>(), new CopyOnWriteArrayList<>());
                 server.createContext("/", backend::handle);
                 server.start();
                 return backend;
