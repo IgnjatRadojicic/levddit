@@ -20,13 +20,13 @@ export interface UpdateUserRequest {
   currentPassword?: string
 }
 
-/** `PUT /api/users/me/password` (agreed in the endpoints doc, not built). Logs you out everywhere. */
+/** `PUT /api/users/me/password`: 204 on success; keeps this authorization and revokes other logins. */
 export interface ChangePasswordRequest {
   currentPassword: string
   newPassword: string
 }
 
-/** `DELETE /api/users/me`: `DeleteUserRequest.java`. */
+/** `DELETE /api/users/me`: 204 on success after a soft delete. Call `/logout` afterwards to end the browser session. */
 export interface DeleteUserRequest {
   password: string
 }

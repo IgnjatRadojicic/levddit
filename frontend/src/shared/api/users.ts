@@ -7,13 +7,14 @@ import type {
   UserProfileResponse,
 } from './contracts/users'
 import { ApiError } from './errors'
-import { db, session, type UserRow } from './mock/db'
+import { db, type UserRow } from './mock/db'
 import { fileUrl, invalid, notBlank, requireAdmin, requireUser } from './mock/guards'
 import { handle } from './mock/server'
+import { http } from './http'
 
 /*
-  auth-service, /api/users/**. Who is logged in, login, register and logout are real calls in auth.ts.
-  These are still mocked; the mock starts logged in as demo_user (mock/db.ts).
+  auth-service, /api/users/**. Password and account deletion calls use the real API; real profile calls
+  live in profile.ts. Other operations below still use the mock, initially logged in as demo_user.
 */
 
 function toProfile(u: UserRow): UserProfileResponse {
@@ -57,12 +58,11 @@ export function updateMe(request: UpdateUserRequest): Promise<UserProfileRespons
   })
 }
 
-/** `PUT /api/users/me/password`: 401 if the current one is wrong. The real one also logs you out everywhere. */
+/** `PUT /api/users/me/password`: 401 INVALID_CREDENTIALS if the current password is wrong. Keeps this login and revokes other authorizations. */
 export function changePassword(request: ChangePasswordRequest): Promise<void> {
-  return handle(() => {
-    const me = requireUser()
-    requirePassword(me, request.currentPassword)
-    me.password = notBlank('newPassword', request.newPassword, 128)
+  return http<void>('/api/users/me/password', {
+    method: 'PUT',
+    body: request,
   })
 }
 
@@ -80,16 +80,11 @@ export function removeAvatar(): Promise<void> {
   })
 }
 
-/** `DELETE /api/users/me`: needs your password (401 if wrong). Admin accounts cannot be deleted (403). Logs you out. */
+/** `DELETE /api/users/me`: needs your password (401 INVALID_CREDENTIALS if wrong). Soft-deletes the account; caller must then log out. */
 export function deleteMe(request: DeleteUserRequest): Promise<void> {
-  return handle(() => {
-    const me = requireUser()
-    if (me.role !== 'USER') {
-      throw new ApiError({ status: 403, title: 'Forbidden', detail: 'This account cannot be deleted', errorType: 'ACCOUNT_DELETION_FORBIDDEN' })
-    }
-    requirePassword(me, request.password)
-    me.isDeleted = true
-    session.userId = null
+  return http<void>('/api/users/me', {
+    method: 'DELETE',
+    body: request,
   })
 }
 

@@ -42,7 +42,7 @@ All paths live in `src/shared/config/routes.ts`.
   and `retryAfter` when the server says to wait).
 - `queryKeys.ts`: the TanStack Query keys. Screens read server data through `useQuery` hooks in `src/features`;
   the client in `src/app/queryClient.ts` decides what is retried (never a 4xx; a 503 waits for `Retry-After`)
-  and asks "who's logged in" again after any 401.
+  and asks "who's logged in" again after a session 401 (a wrong-password `INVALID_CREDENTIALS` is a field error).
 - `mock/`: for now the functions answer from in-memory data with the services' rules (401 without a login,
   403 for a non-member, 404 for a removed post, 409 for a taken name, 422 for voting on your own post)
   after a fake 150 to 400 ms delay, so every screen gets a loading state from the start.
@@ -52,6 +52,10 @@ When the backend is ready, each function body becomes a request; the signatures 
 `auth.ts` is already real: who is logged in (`GET /api/me`), log out, and the sign-in and sign-up calls with
 auth-service's own CSRF token. "Log in" is a page load to `routes.login` (the gateway's OAuth start), which
 comes back through `/signin`.
+
+The owner's profile links to `/profile/change-password` and `/profile/delete-account`. These use the real
+password and deletion endpoints in `users.ts`. Password changes keep the current session. Deletion clears
+cached account data and follows the existing logout flow; if logout fails, only that step is retried.
 
 ## Administration
 
