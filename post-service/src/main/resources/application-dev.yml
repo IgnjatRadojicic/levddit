@@ -1,6 +1,5 @@
 # Local development. docker compose turns this profile on; in IntelliJ, put "dev" in the run configuration's
 # Active profiles. Never active in production: see docs/production-changes.md.
-# The S3 endpoint (Moto) stays in docker-compose.yml: the moto host name only exists inside compose.
 spring:
   datasource:   # compose's Postgres from the host; inside compose, SPRING_DATASOURCE_* point at the postgres container
     url: jdbc:postgresql://localhost:5432/reddit
@@ -16,3 +15,8 @@ spring:
 app:
   community-service:
     url: ${COMMUNITY_SERVICE_URL:http://localhost:8082}   # compose sets http://community-service:8082
+  s3:
+    endpoint: ${APP_S3_ENDPOINT:http://localhost:5000}   # Moto, a fake S3; compose sets http://moto:5000
+    # Moto accepts any key pair. Production has none: the task role signs the requests.
+    access-key: test
+    secret-key: test
