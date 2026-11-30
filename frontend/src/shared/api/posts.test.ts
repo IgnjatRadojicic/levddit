@@ -11,6 +11,7 @@ import {
   listPosts,
   removeComment,
   removePost,
+  unvoteComment,
   unvotePost,
   updatePost,
   voteComment,
@@ -119,6 +120,20 @@ describe('post reads (real API)', () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/comments/7')
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'DELETE' })
   })
+
+  it('casts and removes comment votes through the gateway with CSRF protection', async () => {
+    vi.stubGlobal('document', { cookie: 'XSRF-TOKEN=gateway-token' })
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }))
+    await expect(voteComment(7, -1)).resolves.toBeUndefined()
+    await expect(unvoteComment(7)).resolves.toBeUndefined()
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe('/api/comments/7/vote')
+    expect(init).toMatchObject({ method: 'PUT', body: JSON.stringify({ value: -1 }) })
+    expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('gateway-token')
+    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/comments/7/vote')
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({ method: 'DELETE' })
+    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get('X-XSRF-TOKEN')).toBe('gateway-token')
+  })
 })
 
 /** A post as the mock holds it, for the mocked writes below (reads are real requests now). */
@@ -147,11 +162,6 @@ describe('votes', () => {
     }
   })
 
-  it('refuses a vote on your own comment with 422', async () => {
-    db.comments.push({ id: 9999, postId: 1, authorId: 1, authorUsername: 'demo_user', content: 'Mine', score: 0,
-      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), removedAt: null, removedBy: null })
-    expect(await statusOf(voteComment(9999, 1))).toBe(422)
-  })
 })
 
 it('hands back copies, so editing a response never edits the mock data', async () => {

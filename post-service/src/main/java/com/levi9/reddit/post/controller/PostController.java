@@ -85,8 +85,9 @@ public class PostController {
     public PageDTO<CommentDTO> findComments(
             @PathVariable Long id,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return postQueryService.findComments(id, page, size);
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @AuthenticationPrincipal Jwt jwt) {
+        return postQueryService.findComments(id, page, size, Actors.idOrNull(jwt));
     }
 
     // The bucket is private: image files are served through here, which also hides them with their post.

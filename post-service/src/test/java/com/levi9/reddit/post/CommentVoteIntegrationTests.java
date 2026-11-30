@@ -2,8 +2,10 @@ package com.levi9.reddit.post;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -95,6 +97,30 @@ class CommentVoteIntegrationTests {
         assertThat(score(commentId)).isZero();
         assertThat(votes.findById(new CommentVoteId(commentId, 6L)).orElseThrow().getValue()).isEqualTo((short) 1);
         assertThat(votes.findById(new CommentVoteId(commentId, 7L)).orElseThrow().getValue()).isEqualTo((short) -1);
+    }
+
+    @Test
+    void commentPagesShowOnlyTheViewingUsersVotes() throws Exception {
+        long commentId = newComment();
+        long postId = comments.findById(commentId).orElseThrow().getPostId();
+        long secondId = comments.save(new Comment(postId, AUTHOR, "writer", "Second")).getId();
+        cast(commentId, 6L, 1).andExpect(status().isNoContent());
+        cast(commentId, 7L, -1).andExpect(status().isNoContent());
+        cast(secondId, 6L, -1).andExpect(status().isNoContent());
+        reload();
+
+        mockMvc.perform(get("/api/posts/{id}/comments", postId).with(as(6L, "ana")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].myVote").value(-1))
+                .andExpect(jsonPath("$.content[1].myVote").value(1));
+        mockMvc.perform(get("/api/posts/{id}/comments", postId).with(as(7L, "marko")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].myVote").value(nullValue()))
+                .andExpect(jsonPath("$.content[1].myVote").value(-1));
+        mockMvc.perform(get("/api/posts/{id}/comments", postId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].myVote").value(nullValue()))
+                .andExpect(jsonPath("$.content[1].myVote").value(nullValue()));
     }
 
     @Test

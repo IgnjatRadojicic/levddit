@@ -11,6 +11,7 @@ import { useUrlPage } from '@/shared/hooks/useUrlPage'
 import { cn } from '@/shared/lib/cn'
 import { relativeTime } from '@/shared/lib/relativeTime'
 import { Pagination } from '@/shared/ui/Pagination'
+import { CommentVote } from './CommentVote'
 
 const PAGE_SIZE = 20
 
@@ -167,9 +168,7 @@ function CommentItem({ comment, byPostAuthor, canRemove }: { comment: CommentRes
           )}
         </div>
         <p className="text-small whitespace-pre-line break-words text-ink">{comment.content}</p>
-        <p className="text-label text-muted">
-          {comment.score} {comment.score === 1 || comment.score === -1 ? 'point' : 'points'}
-        </p>
+        <CommentVote comment={comment} />
         {canRemove && (confirming ? (
           <div role="group" aria-label="Remove this comment?" className="flex flex-wrap items-center gap-2 text-small">
             <span>Remove this comment?</span>

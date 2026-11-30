@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { CommentRequest, CreatePostRequest, PostListParams, UpdatePostRequest } from '@/shared/api/contracts/posts'
 import { createComment, createPost, getPost, listComments, listPosts, removeComment, removePost, updatePost } from '@/shared/api/posts'
 import { queryKeys } from '@/shared/api/queryKeys'
@@ -42,10 +42,13 @@ export function usePost(id: number) {
 
 /** One page of a post's comments, newest first; the current page stays on screen while the next loads. */
 export function useComments(postId: number, page: number, size = 20) {
+  // Do not let a background page refresh overwrite an optimistic vote before it settles.
+  const voting = useIsMutating({ mutationKey: queryKeys.posts.commentVotes(postId) }) > 0
   return useQuery({
     queryKey: queryKeys.posts.comments(postId, page),
     queryFn: () => listComments(postId, { page, size }),
     placeholderData: keepPreviousData,
+    enabled: !voting,
   })
 }
 

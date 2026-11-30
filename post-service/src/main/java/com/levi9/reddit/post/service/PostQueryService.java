@@ -5,6 +5,7 @@ import com.levi9.reddit.post.dto.PageDTO;
 import com.levi9.reddit.post.dto.PostDTO;
 import com.levi9.reddit.post.dto.TopPeriod;
 import com.levi9.reddit.post.entity.Comment;
+import com.levi9.reddit.post.entity.CommentVote;
 import com.levi9.reddit.post.entity.Post;
 import com.levi9.reddit.post.entity.PostImage;
 import com.levi9.reddit.post.entity.PostVote;
@@ -14,6 +15,7 @@ import com.levi9.reddit.post.exception.ErrorType;
 import com.levi9.reddit.post.exception.ImageNotFoundException;
 import com.levi9.reddit.post.exception.PostNotFoundException;
 import com.levi9.reddit.post.repository.CommentRepository;
+import com.levi9.reddit.post.repository.CommentVoteRepository;
 import com.levi9.reddit.post.repository.PostRepository;
 import com.levi9.reddit.post.repository.PostVoteRepository;
 import com.levi9.reddit.post.storage.ImageStorage.StoredImage;
@@ -48,6 +50,7 @@ public class PostQueryService {
     private final PostRepository posts;
     private final PostVoteRepository votes;
     private final CommentRepository comments;
+    private final CommentVoteRepository commentVotes;
     private final ImageStorage imageStorage;
     private final Clock clock;
 
@@ -150,12 +153,22 @@ public class PostQueryService {
     }
 
     /** Comments of a visible post, newest first. 404 if the post itself is missing or removed. */
-    public PageDTO<CommentDTO> findComments(Long postId, int page, int size) {
+    public PageDTO<CommentDTO> findComments(Long postId, int page, int size, Long viewerId) {
         if (!posts.existsByIdAndRemovedAtIsNull(postId)) {
             throw new PostNotFoundException(postId);
         }
         Page<Comment> result = comments.findByPostIdAndRemovedAtIsNull(postId, PageRequest.of(page, size, NEWEST_FIRST));
-        return toPage(result, CommentMapper::toResponse);
+        Map<Long, Short> myVotes = commentVotesFor(viewerId, result.getContent());
+        return toPage(result, comment -> CommentMapper.toResponse(comment, myVotes.get(comment.getId())));
+    }
+
+    private Map<Long, Short> commentVotesFor(Long viewerId, List<Comment> page) {
+        if (viewerId == null || page.isEmpty()) {
+            return new HashMap<>();
+        }
+        List<Long> ids = page.stream().map(Comment::getId).toList();
+        return commentVotes.findByIdUserIdAndIdCommentIdIn(viewerId, ids).stream()
+                .collect(Collectors.toMap(vote -> vote.getId().getCommentId(), CommentVote::getValue));
     }
 
     private static <E, R> PageDTO<R> toPage(Page<E> page, Function<E, R> mapper) {

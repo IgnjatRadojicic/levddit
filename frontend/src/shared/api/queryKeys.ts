@@ -56,5 +56,7 @@ export const queryKeys = {
     detail: (id: number) => ['posts', 'detail', id] as const,
     /** One page of a post's comments, under the post so removing the post can clear both. */
     comments: (postId: number, page: number) => ['posts', 'detail', postId, 'comments', page] as const,
+    commentPages: (postId: number) => ['posts', 'detail', postId, 'comments'] as const,
+    commentVotes: (postId: number) => ['comment-vote', postId] as const,
   },
 }

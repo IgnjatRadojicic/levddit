@@ -233,8 +233,8 @@ class PostControllerTest {
 
     @Test
     void findComments_returnsComments() throws Exception {
-        CommentDTO comment = new CommentDTO(10L, 1L, 2L, "ana", "Nice", 0, CREATED);
-        when(postQueryService.findComments(1L, 0, 20)).thenReturn(new PageDTO<>(List.of(comment), 0, 20, 1, 1));
+        CommentDTO comment = new CommentDTO(10L, 1L, 2L, "ana", "Nice", 0, CREATED, null);
+        when(postQueryService.findComments(1L, 0, 20, null)).thenReturn(new PageDTO<>(List.of(comment), 0, 20, 1, 1));
 
         mockMvc.perform(get("/api/posts/1/comments"))
                 .andExpect(status().isOk())
@@ -242,8 +242,19 @@ class PostControllerTest {
     }
 
     @Test
+    void findComments_withToken_passesViewerIdAndShowsVote() throws Exception {
+        CommentDTO comment = new CommentDTO(10L, 1L, 2L, "ana", "Nice", 1, CREATED, (short) 1);
+        when(postQueryService.findComments(1L, 0, 20, 42L))
+                .thenReturn(new PageDTO<>(List.of(comment), 0, 20, 1, 1));
+
+        mockMvc.perform(get("/api/posts/1/comments").with(jwt().jwt(j -> j.subject("42"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].myVote").value(1));
+    }
+
+    @Test
     void findComments_ofMissingPost_returnsNotFound() throws Exception {
-        when(postQueryService.findComments(any(), anyInt(), anyInt())).thenThrow(new PostNotFoundException(99L));
+        when(postQueryService.findComments(any(), anyInt(), anyInt(), any())).thenThrow(new PostNotFoundException(99L));
 
         mockMvc.perform(get("/api/posts/99/comments"))
                 .andExpect(status().isNotFound());
