@@ -6,11 +6,15 @@ import java.util.Objects;
 
 @Getter
 public abstract sealed class DomainException extends RuntimeException
-        permits NotFoundException, ConflictException {
+        permits NotFoundException, ConflictException, ServiceUnavailableException {
     private final ErrorType errorType;
 
     protected DomainException(ErrorType errorType, String detail) {
-        super(detail);
+        this(errorType, detail, null);
+    }
+
+    protected DomainException(ErrorType errorType, String detail, Throwable cause) {
+        super(detail, cause);
         this.errorType = Objects.requireNonNull(errorType, "errorType");
     }
 }
