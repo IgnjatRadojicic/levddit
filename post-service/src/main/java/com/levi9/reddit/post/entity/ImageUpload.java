@@ -10,7 +10,7 @@ import java.util.Objects;
 /**
  * One checked image of a new post: its bytes and the format found in them.
  *
- * @param content the file's bytes
+ * @param content the file's bytes as uploaded; re-encoded without metadata before storage
  * @param type    detected from the bytes, never from the client's declared Content-Type
  */
 public record ImageUpload(byte[] content, ImageType type) {

@@ -7,15 +7,6 @@ import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue'
 
 const INACTIVE_PAGE_SIZE = 100
 
-/** The communities the user joined, for the sidebar. Nothing is loaded while logged out (userId null). */
-export function useMyCommunities(userId: number | null) {
-  return useQuery({
-    queryKey: queryKeys.communities.mine(userId ?? 0),
-    queryFn: () => listCommunities({ member: 'me', sort: 'new', size: 100 }).then(page => page.content),
-    enabled: userId !== null,
-  })
-}
-
 /** The directory's results, including the page metadata. */
 export function useCommunityDirectory(filters: CommunityListParams, enabled = true) {
   return useQuery({

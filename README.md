@@ -230,7 +230,7 @@ While RDS is stopped, a plan that changes the RDS instance fails to apply. Start
 | Auth: register / login / refresh | in progress |
 | Communities CRUD | in progress |
 | Posts, comments, votes | in progress |
-| AWS deployment | backend runs on ECS Fargate; CloudFront and the frontend deploy in progress |
+| AWS deployment | backend runs on ECS Fargate; React is built on `main` and served from S3 through CloudFront |
 
 ## Run it locally
 

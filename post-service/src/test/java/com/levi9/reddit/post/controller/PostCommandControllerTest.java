@@ -43,14 +43,12 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Create, edit and delete through the real {@link SecurityConfig}, with the mock caller off (as in production). */
 @WebMvcTest(PostController.class)
 @Import(SecurityConfig.class)
-@TestPropertySource(properties = "app.mock-auth.enabled=false")
 class PostCommandControllerTest {
 
     private static final Instant CREATED = Instant.parse("2026-11-19T10:00:00Z");

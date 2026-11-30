@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.levi9.reddit.post.entity.Post;
 import com.levi9.reddit.post.entity.PostImage;
+import com.levi9.reddit.post.entity.TestImages;
 import com.levi9.reddit.post.repository.PostRepository;
 import com.levi9.reddit.post.storage.S3Properties;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -236,8 +237,8 @@ class PostCommandIntegrationTests {
 
     // --- images: real upload to S3 (Moto) ---
 
-    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 0x0D, 'I', 'H'};
-    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10, 'J', 'F'};
+    private static final byte[] PNG = TestImages.png(8, 6);
+    private static final byte[] JPEG = TestImages.jpeg(8, 6);
 
     @Test
     void createWithImages_storesFilesInS3AndKeysInTheDatabase() throws Exception {
@@ -256,10 +257,46 @@ class PostCommandIntegrationTests {
         assertThat(images.get(1).getS3Key()).endsWith(".jpg");
 
         var png = s3.getObjectAsBytes(b -> b.bucket(s3Properties.bucket()).key(images.get(0).getS3Key()));
-        assertThat(png.asByteArray()).isEqualTo(PNG);
+        assertThat(TestImages.decode(png.asByteArray()).getWidth()).isEqualTo(8);
         assertThat(png.response().contentType()).isEqualTo("image/png");
         var jpeg = s3.getObjectAsBytes(b -> b.bucket(s3Properties.bucket()).key(images.get(1).getS3Key()));
         assertThat(jpeg.response().contentType()).isEqualTo("image/jpeg");
+    }
+
+    // Issue 135: uploaded files are public, so the GPS position a phone writes into a photo must not reach S3.
+    @Test
+    void createWithImages_storesThemWithoutTheirMetadata() throws Exception {
+        byte[] photo = TestImages.withExif(JPEG, 1);
+        byte[] screenshot = TestImages.withPngText(PNG, "Location", "Home address");
+        MvcResult result = mockMvc.perform(multipart("/api/posts")
+                        .file(postPart("{\"title\":\"Holiday\",\"communityId\":" + COMMUNITY + "}"))
+                        .file(new MockMultipartFile("images", "photo.jpg", "image/jpeg", photo))
+                        .file(new MockMultipartFile("images", "screen.png", "image/png", screenshot))
+                        .with(as(42, "marko")))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long id = ((Number) JsonPath.read(result.getResponse().getContentAsString(), "$.id")).longValue();
+
+        List<PostImage> images = reloadFromDatabase(id).getImages();
+        byte[] storedPhoto = s3.getObjectAsBytes(b -> b.bucket(s3Properties.bucket())
+                .key(images.get(0).getS3Key())).asByteArray();
+        byte[] storedScreenshot = s3.getObjectAsBytes(b -> b.bucket(s3Properties.bucket())
+                .key(images.get(1).getS3Key())).asByteArray();
+        assertThat(TestImages.contains(storedPhoto, TestImages.CAMERA_MAKE)).isFalse();
+        assertThat(TestImages.contains(storedPhoto, "Exif")).isFalse();
+        assertThat(TestImages.contains(storedScreenshot, "Home address")).isFalse();
+    }
+
+    @Test
+    void createWithImages_tooManyPixels_isRejected() throws Exception {
+        byte[] bomb = TestImages.withPngDimensions(TestImages.png(1, 1), 50_000, 50_000);
+
+        mockMvc.perform(multipart("/api/posts")
+                        .file(postPart("{\"title\":\"Hello\",\"communityId\":" + COMMUNITY + "}"))
+                        .file(new MockMultipartFile("images", "bomb.png", "image/png", bomb))
+                        .with(as(42, "marko")))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errorType").value("IMAGE_DIMENSIONS_TOO_LARGE"));
     }
 
     @Test
@@ -325,14 +362,17 @@ class PostCommandIntegrationTests {
                 .andExpect(jsonPath("$.content[0].images.length()").value(2));
 
         // the files come back from S3 through the public image endpoint, without a token
-        mockMvc.perform(get(pngUrl))
+        // (re-encoded on upload, so compared by their pixels' size rather than byte for byte)
+        byte[] servedPng = mockMvc.perform(get(pngUrl))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType("image/png"))
-                .andExpect(content().bytes(PNG));
-        mockMvc.perform(get(jpegUrl))
+                .andReturn().getResponse().getContentAsByteArray();
+        assertThat(TestImages.decode(servedPng).getWidth()).isEqualTo(8);
+        byte[] servedJpeg = mockMvc.perform(get(jpegUrl))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType("image/jpeg"))
-                .andExpect(content().bytes(JPEG));
+                .andReturn().getResponse().getContentAsByteArray();
+        assertThat(TestImages.decode(servedJpeg).getWidth()).isEqualTo(8);
 
         // another post's id in the URL does not reach this image
         long otherId = create(as(42, "marko"), "Other", null, COMMUNITY);

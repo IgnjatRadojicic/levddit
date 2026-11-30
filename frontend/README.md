@@ -27,31 +27,30 @@ npm run build   # type check + production build into dist/
 Import from `src` with the `@/` alias, for example `import { routes } from '@/shared/config/routes'`.
 All paths live in `src/shared/config/routes.ts`.
 
-## Data (mocked for now)
+## Data
 
 `src/shared/api/` is the only place that knows about the backend:
 
 - `contracts/`: the request and response types, copied field for field from the Java DTOs
   (`*Response.java`, `*Request.java`). A field marked "contract gap" is a proposal the backend does not
   send yet; it changes once the team decides.
-- `communities.ts`, `posts.ts`, `users.ts`: one async function per endpoint, named after what it does
-  (`listPosts`, `votePost`, `joinCommunity`), with the method and path in its comment. Pages call only these.
+- `communities.ts`, `profile.ts`, `users.ts`, `admin.ts`, and `posts.ts` provide API functions for the screens.
 - `http.ts`: the one `fetch` wrapper real requests go through: cookies, the `X-XSRF-TOKEN` header on writes,
   errors turned into `ApiError`.
 - `errors.ts`: every failure is an `ApiError` with the backend's problem details (`status`, `errorType`, `errors`,
   and `retryAfter` when the server says to wait).
 - `queryKeys.ts`: the TanStack Query keys. Screens read server data through `useQuery` hooks in `src/features`;
   the client in `src/app/queryClient.ts` decides what is retried (never a 4xx; a 503 waits for `Retry-After`)
-  and asks "who's logged in" again after any 401.
-- `mock/`: for now the functions answer from in-memory data with the services' rules (401 without a login,
-  403 for a non-member, 404 for a removed post, 409 for a taken name, 422 for voting on your own post)
-  after a fake 150 to 400 ms delay, so every screen gets a loading state from the start.
-  The mock starts logged in as `demo_user`; `mockSignInAs('admin')` or `mockSignInAs(null)` switches.
+  and asks "who's logged in" again after a session 401 (a wrong-password `INVALID_CREDENTIALS` is a field error).
+- `mock/`: in-memory data still supports top posts and comment writes and votes. Post reads and post
+  creation, editing, and removal use the backend; post voting currently has no endpoint.
 
-When the backend is ready, each function body becomes a request; the signatures and the pages stay.
-`auth.ts` is already real: who is logged in (`GET /api/me`), log out, and the sign-in and sign-up calls with
-auth-service's own CSRF token. "Log in" is a page load to `routes.login` (the gateway's OAuth start), which
-comes back through `/signin`.
+`auth.ts` uses real requests for the session, logout, sign-in, and sign-up. The gateway manages tokens
+and CSRF protection for the browser session.
+
+The owner's profile links to `/profile/change-password` and `/profile/delete-account`. These use the real
+password and deletion endpoints in `users.ts`. Password changes keep the current session. Deletion clears
+cached account data and follows the existing logout flow; if logout fails, only that step is retried.
 
 ## Administration
 

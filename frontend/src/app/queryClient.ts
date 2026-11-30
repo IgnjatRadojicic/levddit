@@ -31,9 +31,10 @@ export function retryDelay(attempt: number, error: unknown): number {
 
 export function createQueryClient(): QueryClient {
   // A 401 from anything but "me" means the session ended while the page was open: ask "me" again, so
-  // the top bar and every screen switch to logged out at once.
+  // the top bar and every screen switch to logged out at once. A wrong-password answer is also a 401,
+  // but does not mean the session ended.
   const onError = (error: unknown, key?: readonly unknown[]) => {
-    if (!isApiError(error) || error.status !== 401) return
+    if (!isApiError(error) || error.status !== 401 || error.errorType === 'INVALID_CREDENTIALS') return
     if (key?.[0] === queryKeys.me[0]) return
     void client.invalidateQueries({ queryKey: queryKeys.me })
   }
