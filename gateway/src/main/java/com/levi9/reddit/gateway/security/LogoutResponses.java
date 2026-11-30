@@ -14,7 +14,8 @@ import java.util.Map;
 
 /**
  * {@code POST /logout} answered in JSON, like the login: {@code 200 {"redirectUrl": ...}}. By then the gateway session
- * is gone; the URL is auth-service's OIDC logout, which ends the login session there too and comes back to {@code /}.
+ * is gone and its refresh token revoked ({@link RefreshTokenRevoker}); the URL is auth-service's OIDC logout, which
+ * ends the login session there too and comes back to {@code /}.
  * Without that second step, the next "log in" would find auth-service still logged in and skip the password.
  */
 class LogoutResponses extends OidcClientInitiatedLogoutSuccessHandler {
