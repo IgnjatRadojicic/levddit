@@ -7,30 +7,7 @@ import {
   type UpdateCommunityRequest,
 } from './contracts/communities'
 import { http } from './http'
-import { db, type CommunityRow } from './mock/db'
-import { invalid, optionalUser, requireAdmin } from './mock/guards'
-import { handle } from './mock/server'
-
-/*
-  community-service, /api/communities/**. Everything the browser uses is a real request; only creating
-  a community is still mocked from the in-memory data with the service's rules and status codes.
-  Its signature stays.
-*/
-
-const memberCount = (c: CommunityRow) => db.members.filter(m => m.communityId === c.id).length
-
-function toDetail(c: CommunityRow): CommunityDetailResponse {
-  const me = optionalUser()
-  return {
-    id: c.id,
-    creatorId: c.creatorId,
-    name: c.name,
-    description: c.description,
-    memberCount: memberCount(c),
-    createdAt: c.createdAt,
-    joined: !!me && db.members.some(m => m.communityId === c.id && m.userId === me.id),
-  }
-}
+/* community-service, /api/communities/**. All operations use the real API. */
 
 /**
  * `GET /api/communities?sort=&name=&inactive=&page=&size=`: active communities, newest first by
