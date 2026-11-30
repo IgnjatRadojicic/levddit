@@ -121,6 +121,19 @@ class GatewayBffTests {
     void forgetRequests() {
         BACKEND.authorizationByPath.clear();
         BACKEND.cookieByPath.clear();
+        BACKEND.forwardedForByPath.clear();
+    }
+
+    @Test
+    void cloudFrontViewerAddressBecomesTheClientAddressForwardedToServices() throws Exception {
+        // MockMvc's own address is loopback, which the base trusted-proxies config trusts, like the ALB in AWS.
+        mvc.perform(get("/api/communities").with(request -> {
+                    request.addHeader("CloudFront-Viewer-Address", "203.0.113.7:54321");
+                    return request;
+                }))
+                .andExpect(status().isOk());
+
+        assertThat(BACKEND.forwardedForOf("/api/communities")).hasValue("203.0.113.7");
     }
 
     // --- Logging in ---
@@ -602,7 +615,7 @@ class GatewayBffTests {
      * auth-service does.
      */
     private record Backend(HttpServer server, Map<String, String> authorizationByPath,
-                           Map<String, String> cookieByPath) {
+                           Map<String, String> cookieByPath, Map<String, String> forwardedForByPath) {
         private static final RSAKey KEY = key();
         private static final String ADMIN_TOKEN = jwt("ADMIN", "42", PUBLIC_URL, 900);
         private static final String USER_TOKEN = jwt("USER", "42", PUBLIC_URL, 900);
@@ -636,7 +649,7 @@ class GatewayBffTests {
         static Backend start() {
             try {
                 HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
-                Backend backend = new Backend(server, new ConcurrentHashMap<>(), new ConcurrentHashMap<>());
+                Backend backend = new Backend(server, new ConcurrentHashMap<>(), new ConcurrentHashMap<>(), new ConcurrentHashMap<>());
                 server.createContext("/", backend::handle);
                 server.start();
                 return backend;
@@ -651,6 +664,10 @@ class GatewayBffTests {
 
         Optional<String> authorizationOf(String path) {
             return Optional.ofNullable(authorizationByPath.get(path)).filter(value -> !value.isEmpty());
+        }
+
+        Optional<String> forwardedForOf(String path) {
+            return Optional.ofNullable(forwardedForByPath.get(path)).filter(value -> !value.isEmpty());
         }
 
         private void handle(HttpExchange exchange) throws IOException {
@@ -683,6 +700,8 @@ class GatewayBffTests {
             authorizationByPath.put(path, authorization == null ? "" : authorization);
             String cookie = exchange.getRequestHeaders().getFirst(HttpHeaders.COOKIE);
             cookieByPath.put(path, cookie == null ? "" : cookie);
+            String forwardedFor = exchange.getRequestHeaders().getFirst("X-Forwarded-For");
+            forwardedForByPath.put(path, forwardedFor == null ? "" : forwardedFor);
             if (path.equals("/api/auth/csrf")) {
                 exchange.getResponseHeaders().add(HttpHeaders.SET_COOKIE, "JSESSIONID=first-browser; Path=/; HttpOnly");
             }

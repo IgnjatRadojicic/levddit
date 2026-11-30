@@ -22,8 +22,9 @@ locals {
     community-service = { port = 8082 }
     post-service      = { port = 8083 }
   }
-  # Paths CloudFront sends to the ALB; everything else comes from the frontend bucket. Keep in step with
-  # frontend/nginx.conf and frontend/vite.config.ts. /api* also covers /api-docs.
+  # Paths CloudFront sends to the ALB; everything else is served from the frontend bucket. /api* also
+  # covers /api-docs. Swagger paths (/swagger-ui, /v3/api-docs) are deliberately absent: nginx.conf and
+  # vite.config.ts proxy them for local development only, and Swagger is not exposed in production.
   gateway_paths = [
     "/api*",
     "/oauth2*",

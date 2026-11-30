@@ -1,8 +1,9 @@
-# Two private buckets: the compiled React site (read only by CloudFront through OAC) and the post images
+# The compiled React site, read only by CloudFront through OAC. The post-image bucket lives in media.tf
 # (read and written by post-service only). Neither bucket is ever public.
 
 resource "aws_s3_bucket" "frontend" {
   bucket = "${local.name}-frontend-${data.aws_caller_identity.current.account_id}"
+  tags   = { Owner = local.owners.cloudfront }
 }
 
 resource "aws_s3_bucket_public_access_block" "frontend" {
@@ -46,7 +47,15 @@ resource "aws_s3_bucket_lifecycle_configuration" "frontend" {
     noncurrent_version_expiration {
       noncurrent_days = 30
     }
+
+    # Without this, deleting a versioned object only leaves a delete marker behind forever.
+    expiration {
+      expired_object_delete_marker = true
+    }
   }
+
+  # S3 rejects noncurrent-version actions until versioning is on; don't rely on graph order.
+  depends_on = [aws_s3_bucket_versioning.frontend]
 }
 
 # OAC signs every CloudFront -> S3 request. This policy accepts only those signatures, and only for this
@@ -63,10 +72,17 @@ data "aws_iam_policy_document" "frontend_bucket" {
     actions   = ["s3:GetObject"]
     resources = ["${aws_s3_bucket.frontend.arn}/*"]
 
+    # Both conditions together: only this distribution, in this account, may read the bucket.
     condition {
       test     = "StringEquals"
       variable = "AWS:SourceArn"
       values   = [aws_cloudfront_distribution.app.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceAccount"
+      values   = [data.aws_caller_identity.current.account_id]
     }
   }
 }
@@ -74,43 +90,4 @@ data "aws_iam_policy_document" "frontend_bucket" {
 resource "aws_s3_bucket_policy" "frontend" {
   bucket = aws_s3_bucket.frontend.id
   policy = data.aws_iam_policy_document.frontend_bucket.json
-}
-
-# Post images are user data: no versioning, so deleting a post really deletes its files. The only lifecycle
-# rule cleans up uploads that were started but never completed.
-resource "aws_s3_bucket" "post_images" {
-  bucket = "${local.name}-post-images-${data.aws_caller_identity.current.account_id}"
-}
-
-resource "aws_s3_bucket_public_access_block" "post_images" {
-  bucket                  = aws_s3_bucket.post_images.id
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-
-resource "aws_s3_bucket_server_side_encryption_configuration" "post_images" {
-  bucket = aws_s3_bucket.post_images.id
-
-  rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
-    }
-  }
-}
-
-resource "aws_s3_bucket_lifecycle_configuration" "post_images" {
-  bucket = aws_s3_bucket.post_images.id
-
-  rule {
-    id     = "abort-incomplete-uploads"
-    status = "Enabled"
-
-    filter {}
-
-    abort_incomplete_multipart_upload {
-      days_after_initiation = 7
-    }
-  }
 }

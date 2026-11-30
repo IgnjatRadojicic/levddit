@@ -66,7 +66,15 @@ resource "aws_cloudfront_distribution" "app" {
   default_root_object = "index.html"
   is_ipv6_enabled     = true
   price_class         = "PriceClass_100" # EU and North America edge locations
+  aliases             = var.custom_domain == null ? [] : [var.custom_domain]
   tags                = { Owner = local.owners.cloudfront }
+
+  lifecycle {
+    precondition {
+      condition     = (var.custom_domain == null) == (var.acm_certificate_arn == null)
+      error_message = "Set both custom_domain and acm_certificate_arn, or neither."
+    }
+  }
 
   origin {
     domain_name              = aws_s3_bucket.frontend.bucket_regional_domain_name
@@ -142,6 +150,9 @@ resource "aws_cloudfront_distribution" "app" {
   }
 
   viewer_certificate {
-    cloudfront_default_certificate = true
+    cloudfront_default_certificate = var.custom_domain == null
+    acm_certificate_arn            = var.custom_domain == null ? null : var.acm_certificate_arn
+    ssl_support_method             = var.custom_domain == null ? null : "sni-only"
+    minimum_protocol_version       = var.custom_domain == null ? null : "TLSv1.2_2021"
   }
 }

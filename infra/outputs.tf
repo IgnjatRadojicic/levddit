@@ -27,19 +27,19 @@ output "frontend_bucket_name" {
   value       = aws_s3_bucket.frontend.bucket
 }
 
-output "post_images_bucket_name" {
-  description = "Set as S3_BUCKET on the post-service task; the default in application.yml is only for Moto."
-  value       = aws_s3_bucket.post_images.bucket
-}
-
 output "cloudfront_distribution_id" {
   description = "Set as the repository variable CLOUDFRONT_DISTRIBUTION_ID for the frontend deploy job."
   value       = aws_cloudfront_distribution.app.id
 }
 
 output "cloudfront_domain_name" {
-  description = "The site's https origin: set APP_PUBLIC_URL on all four services to this value."
+  description = "The distribution's https origin; point a custom domain's DNS here."
   value       = aws_cloudfront_distribution.app.domain_name
+}
+
+output "site_url" {
+  description = "The https origin users open (APP_PUBLIC_URL): the custom domain or the CloudFront domain."
+  value       = local.public_url
 }
 
 output "github_frontend_deploy_role_arn" {
@@ -47,10 +47,6 @@ output "github_frontend_deploy_role_arn" {
   value       = aws_iam_role.github_frontend_deploy.arn
 }
 
-output "post_service_task_role_arn" {
-  description = "Attach as the task role in the post-service ECS task definition, so it can use the images bucket."
-  value       = aws_iam_role.post_service_task.arn
-}
 output "ecs_execution_role_arn" {
   value = aws_iam_role.ecs_execution.arn
 }

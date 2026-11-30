@@ -104,7 +104,10 @@ resource "aws_iam_role" "github_frontend_deploy" {
   description          = "GitHub Actions on main: deploy the React build and invalidate CloudFront"
   assume_role_policy   = data.aws_iam_policy_document.github_frontend_deploy_trust.json
   max_session_duration = 3600
-  tags                 = { Name = "${local.name}-github-frontend-deploy" }
+  tags = {
+    Name  = "${local.name}-github-frontend-deploy"
+    Owner = local.owners.cloudfront
+  }
 }
 
 data "aws_iam_policy_document" "github_frontend_deploy" {
