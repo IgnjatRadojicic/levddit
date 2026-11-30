@@ -37,7 +37,7 @@ function render(posts?: PostResponse[], fail = false) {
     ?.setState({ status: 'error', error: new Error('failed'), fetchStatus: 'idle' })
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/profile']}>
         <ProfileOverview profile={profile} />
       </MemoryRouter>
     </QueryClientProvider>,

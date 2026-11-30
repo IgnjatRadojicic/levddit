@@ -2,6 +2,7 @@ import { PostCard, PostCardSkeleton } from '@/features/posts/PostCard'
 import type { ProfileOverviewResponse } from '@/shared/api/contracts/profile'
 import { EditProfileName } from './EditProfileName'
 import { useMyPosts } from './useMyPosts'
+import { ProfileNavigation } from './ProfileNavigation'
 
 /** The profile: who you are and the posts you wrote, as post cards. */
 export function ProfileOverview({ profile }: { profile: ProfileOverviewResponse }) {
@@ -14,11 +15,7 @@ export function ProfileOverview({ profile }: { profile: ProfileOverviewResponse 
         <EditProfileName username={profile.username} firstName={profile.firstName} lastName={profile.lastName} />
       </header>
 
-      <nav aria-label="Profile sections">
-        <span aria-current="page" className="inline-flex h-btn items-center rounded-btn bg-surface px-4 text-small font-semibold text-ink">
-          Overview
-        </span>
-      </nav>
+      <ProfileNavigation />
 
       <section aria-labelledby="profile-posts-title">
         <h2 id="profile-posts-title" className="text-lead font-semibold">Recent posts</h2>

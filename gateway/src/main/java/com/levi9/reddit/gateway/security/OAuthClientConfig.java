@@ -17,6 +17,7 @@ import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.web.client.RestClient;
 
 import java.util.Map;
 
@@ -86,5 +87,15 @@ public class OAuthClientConfig {
     OAuth2AuthorizedClientManager authorizedClientManager(ClientRegistrationRepository registrations,
                                                           OAuth2AuthorizedClientRepository authorizedClients) {
         return new DefaultOAuth2AuthorizedClientManager(registrations, authorizedClients);
+    }
+
+    /**
+     * Revokes the session's refresh token at logout ({@link RefreshTokenRevoker}). It calls auth-service at its
+     * internal address, like the token calls, never through the public URL.
+     */
+    @Bean
+    RefreshTokenRevoker refreshTokenRevoker(OAuth2AuthorizedClientRepository authorizedClients, OAuthProperties oauth,
+                                            RestClient.Builder http) {
+        return new RefreshTokenRevoker(authorizedClients, http.baseUrl(oauth.authServiceUrl()).build());
     }
 }
