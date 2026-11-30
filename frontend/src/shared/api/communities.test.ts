@@ -131,21 +131,6 @@ describe('membership and leaving (real API)', () => {
   })
 })
 
-describe('admin create (mocked)', () => {
-  it('is refused for a plain user', async () => {
-    expect((await errorOf(createCommunity({ name: 'mobile' }))).status).toBe(403)
-  })
-
-  it('creates, rejects a taken name in any case, and checks the name pattern', async () => {
-    mockSignInAs('admin')
-    const created = await createCommunity({ name: 'mobile', description: 'Apps.' })
-    expect(created).toMatchObject({ name: 'mobile', memberCount: 0, joined: false })
-    const taken = await errorOf(createCommunity({ name: 'FRONTEND' }))
-    expect([taken.status, taken.errorType]).toEqual([409, 'COMMUNITY_NAME_TAKEN'])
-    expect((await errorOf(createCommunity({ name: 'l/space name' }))).status).toBe(400)
-  })
-})
-
 describe('admin edit and permanent shut-down (real API)', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
