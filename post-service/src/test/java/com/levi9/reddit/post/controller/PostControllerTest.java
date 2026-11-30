@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -23,6 +24,7 @@ import com.levi9.reddit.post.exception.PostNotFoundException;
 import com.levi9.reddit.post.security.SecurityConfig;
 import com.levi9.reddit.post.service.PostCommandService;
 import com.levi9.reddit.post.service.PostQueryService;
+import com.levi9.reddit.post.service.PostVoteService;
 import com.levi9.reddit.post.storage.ImageStorage.StoredImage;
 import java.time.Instant;
 import java.util.List;
@@ -48,10 +50,13 @@ class PostControllerTest {
     @MockitoBean
     private PostCommandService postCommandService;
 
+    @MockitoBean
+    private PostVoteService postVoteService;
+
     @Test
     void findPosts_isPublicAndUsesDefaultPaging() throws Exception {
         PostDTO post = new PostDTO(1L, "Hello", "Body", 2L, "luka", 7L, "java", 3, 0, CREATED, null, List.of());
-        when(postQueryService.findPosts(null, null, null, null, 0, 20)).thenReturn(new PageDTO<>(List.of(post), 0, 20, 1, 1));
+        when(postQueryService.findPosts(null, null, null, null, 0, 20, null)).thenReturn(new PageDTO<>(List.of(post), 0, 20, 1, 1));
 
         mockMvc.perform(get("/api/posts"))
                 .andExpect(status().isOk())
@@ -62,7 +67,7 @@ class PostControllerTest {
 
     @Test
     void getPost_listsImagesWithUrls() throws Exception {
-        when(postQueryService.getPost(1L)).thenReturn(new PostDTO(1L, "Hello", "Body", 2L, "luka", 7L, "java", 3, 0,
+        when(postQueryService.getPost(1L, null)).thenReturn(new PostDTO(1L, "Hello", "Body", 2L, "luka", 7L, "java", 3, 0,
                 CREATED, null, List.of(new PostImageDTO(10L, "/api/posts/1/images/10"))));
 
         mockMvc.perform(get("/api/posts/1"))
@@ -74,7 +79,7 @@ class PostControllerTest {
 
     @Test
     void getPost_withoutImages_hasEmptyArray() throws Exception {
-        when(postQueryService.getPost(1L))
+        when(postQueryService.getPost(1L, null))
                 .thenReturn(new PostDTO(1L, "Hello", "Body", 2L, "luka", 7L, "java", 3, 0, CREATED, null, null));
 
         mockMvc.perform(get("/api/posts/1"))
@@ -107,7 +112,7 @@ class PostControllerTest {
 
     @Test
     void findPosts_passesFiltersAndPaging() throws Exception {
-        when(postQueryService.findPosts(7L, "spring", null, null, 2, 10)).thenReturn(new PageDTO<>(List.of(), 2, 10, 0, 0));
+        when(postQueryService.findPosts(7L, "spring", null, null, 2, 10, null)).thenReturn(new PageDTO<>(List.of(), 2, 10, 0, 0));
 
         mockMvc.perform(get("/api/posts").param("communityId", "7").param("q", "spring")
                         .param("page", "2").param("size", "10"))
@@ -118,27 +123,27 @@ class PostControllerTest {
 
     @Test
     void findPosts_passesAuthorIdToTheQuery() throws Exception {
-        when(postQueryService.findPosts(null, null, 1L, null, 0, 20)).thenReturn(new PageDTO<>(List.of(), 0, 20, 0, 0));
+        when(postQueryService.findPosts(null, null, 1L, null, 0, 20, null)).thenReturn(new PageDTO<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/api/posts").param("authorId", "1"))
                 .andExpect(status().isOk());
 
-        verify(postQueryService).findPosts(null, null, 1L, null, 0, 20);
+        verify(postQueryService).findPosts(null, null, 1L, null, 0, 20, null);
     }
 
     @Test
     void findPosts_passesAuthorUsernameToTheQuery() throws Exception {
-        when(postQueryService.findPosts(null, null, null, "ana", 0, 20)).thenReturn(new PageDTO<>(List.of(), 0, 20, 0, 0));
+        when(postQueryService.findPosts(null, null, null, "ana", 0, 20, null)).thenReturn(new PageDTO<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/api/posts").param("authorUsername", "ana"))
                 .andExpect(status().isOk());
 
-        verify(postQueryService).findPosts(null, null, null, "ana", 0, 20);
+        verify(postQueryService).findPosts(null, null, null, "ana", 0, 20, null);
     }
 
     @Test
     void findPosts_withAuthorAndCommunity_returnsBadRequest() throws Exception {
-        when(postQueryService.findPosts(any(), any(), any(), any(), anyInt(), anyInt()))
+        when(postQueryService.findPosts(any(), any(), any(), any(), anyInt(), anyInt(), any()))
                 .thenThrow(new BadRequestException(ErrorType.INVALID_QUERY_PARAMETERS,
                         "authorId and authorUsername cannot be combined with each other or with communityId or q"));
 
@@ -166,7 +171,7 @@ class PostControllerTest {
     @Test
     void findTop_withoutPeriod_isPublicAndDefaultsToAllTime() throws Exception {
         PostDTO post = new PostDTO(1L, "Hello", "Body", 2L, "luka", 7L, "java", 42, 0, CREATED, null, List.of());
-        when(postQueryService.findTop(TopPeriod.ALL)).thenReturn(List.of(post));
+        when(postQueryService.findTop(TopPeriod.ALL, null)).thenReturn(List.of(post));
 
         mockMvc.perform(get("/api/posts/top"))
                 .andExpect(status().isOk())
@@ -177,7 +182,7 @@ class PostControllerTest {
     @Test
     void findTop_withWeekPeriod_passesWeek() throws Exception {
         PostDTO post = new PostDTO(1L, "Fresh", "Body", 2L, "luka", 7L, "java", 5, 0, CREATED, null, List.of());
-        when(postQueryService.findTop(TopPeriod.WEEK)).thenReturn(List.of(post));
+        when(postQueryService.findTop(TopPeriod.WEEK, null)).thenReturn(List.of(post));
 
         mockMvc.perform(get("/api/posts/top").param("period", "WEEK"))
                 .andExpect(status().isOk())
@@ -194,7 +199,7 @@ class PostControllerTest {
 
     @Test
     void getPost_returnsPost() throws Exception {
-        when(postQueryService.getPost(1L))
+        when(postQueryService.getPost(1L, null))
                 .thenReturn(new PostDTO(1L, "Hello", "Body", 2L, "luka", 7L, "java", 3, 0, CREATED, null, List.of()));
 
         mockMvc.perform(get("/api/posts/1"))
@@ -204,8 +209,20 @@ class PostControllerTest {
     }
 
     @Test
+    void getPost_withToken_passesViewerIdAndShowsMyVote() throws Exception {
+        when(postQueryService.getPost(1L, 42L)).thenReturn(new PostDTO(1L, "Hello", "Body", 2L, "luka", 7L,
+                "java", 3, 0, CREATED, null, List.of(), (short) 1));
+
+        mockMvc.perform(get("/api/posts/1").with(jwt().jwt(j -> j.subject("42"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myVote").value(1));
+
+        verify(postQueryService).getPost(1L, 42L);
+    }
+
+    @Test
     void getPost_notFound_returnsProblemDetail() throws Exception {
-        when(postQueryService.getPost(99L)).thenThrow(new PostNotFoundException(99L));
+        when(postQueryService.getPost(99L, null)).thenThrow(new PostNotFoundException(99L));
 
         mockMvc.perform(get("/api/posts/99"))
                 .andExpect(status().isNotFound())

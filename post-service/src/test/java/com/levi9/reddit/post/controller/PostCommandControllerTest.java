@@ -31,6 +31,7 @@ import com.levi9.reddit.post.exception.UnsupportedImageTypeException;
 import com.levi9.reddit.post.security.SecurityConfig;
 import com.levi9.reddit.post.service.PostCommandService;
 import com.levi9.reddit.post.service.PostQueryService;
+import com.levi9.reddit.post.service.PostVoteService;
 import org.mockito.ArgumentCaptor;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -63,6 +64,9 @@ class PostCommandControllerTest {
 
     @MockitoBean
     private PostCommandService postCommandService;
+
+    @MockitoBean
+    private PostVoteService postVoteService;
 
     private static JwtRequestPostProcessor as(Actor actor) {
         List<String> roles = actor.admin() ? List.of("USER", "ADMIN") : List.of("USER");

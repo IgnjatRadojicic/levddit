@@ -12,6 +12,11 @@ final class Actors {
 
     private Actors() {}
 
+    /** The caller's id, or null when there is no caller (public reads). */
+    static Long idOrNull(Jwt jwt) {
+        return jwt == null ? null : Long.parseLong(jwt.getSubject());
+    }
+
     static Actor from(Jwt jwt) {
         long id = Long.parseLong(jwt.getSubject());
         String username = jwt.getClaimAsString(USERNAME_CLAIM);

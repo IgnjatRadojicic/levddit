@@ -7,18 +7,24 @@ import com.levi9.reddit.post.dto.TopPeriod;
 import com.levi9.reddit.post.entity.Comment;
 import com.levi9.reddit.post.entity.Post;
 import com.levi9.reddit.post.entity.PostImage;
+import com.levi9.reddit.post.entity.PostVote;
+import com.levi9.reddit.post.entity.PostVoteId;
 import com.levi9.reddit.post.exception.BadRequestException;
 import com.levi9.reddit.post.exception.ErrorType;
 import com.levi9.reddit.post.exception.ImageNotFoundException;
 import com.levi9.reddit.post.exception.PostNotFoundException;
 import com.levi9.reddit.post.repository.CommentRepository;
 import com.levi9.reddit.post.repository.PostRepository;
+import com.levi9.reddit.post.repository.PostVoteRepository;
 import com.levi9.reddit.post.storage.ImageStorage.StoredImage;
 import com.levi9.reddit.post.storage.ImageStorage;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -40,6 +46,7 @@ public class PostQueryService {
     private static final Duration WEEK = Duration.ofDays(7);
 
     private final PostRepository posts;
+    private final PostVoteRepository votes;
     private final CommentRepository comments;
     private final ImageStorage imageStorage;
     private final Clock clock;
@@ -56,7 +63,7 @@ public class PostQueryService {
      * @throws BadRequestException when an author filter is combined with any other filter
      */
     public PageDTO<PostDTO> findPosts(
-            Long communityId, String query, Long authorId, String authorUsername, int page, int size) {
+            Long communityId, String query, Long authorId, String authorUsername, int page, int size, Long viewerId) {
         Pageable pageable = PageRequest.of(page, size, NEWEST_FIRST);
         String title = query == null || query.isBlank() ? null : query.strip();
         String username = authorUsername == null || authorUsername.isBlank() ? null : authorUsername.strip();
@@ -82,26 +89,45 @@ public class PostQueryService {
         } else {
             result = posts.findByRemovedAtIsNull(pageable);
         }
-        return toPage(result, PostMapper::toResponse);
+        Map<Long, Short> myVotes = votesFor(viewerId, result.getContent());
+        return toPage(result, post -> PostMapper.toResponse(post, myVotes.get(post.getId())));
     }
 
     /**
      * The 10 posts with the highest score. Removed posts don't count.
      * {@link TopPeriod#WEEK} looks only at posts created in the last 7 days.
      */
-    public List<PostDTO> findTop(TopPeriod period) {
+    public List<PostDTO> findTop(TopPeriod period, Long viewerId) {
         List<Post> top = switch (period) {
             case ALL -> posts.findTop10ByRemovedAtIsNullOrderByScoreDescIdDesc();
             case WEEK -> posts.findTop10ByCreatedAtGreaterThanEqualAndRemovedAtIsNullOrderByScoreDescIdDesc(
                     clock.instant().minus(WEEK));
         };
-        return top.stream().map(PostMapper::toResponse).toList();
+        Map<Long, Short> myVotes = votesFor(viewerId, top);
+        return top.stream().map(post -> PostMapper.toResponse(post, myVotes.get(post.getId()))).toList();
     }
 
-    public PostDTO getPost(Long id) {
+    public PostDTO getPost(Long id, Long viewerId) {
         return posts.findByIdAndRemovedAtIsNull(id)
-                .map(PostMapper::toResponse)
+                .map(post -> PostMapper.toResponse(post, voteOf(viewerId, post.getId())))
                 .orElseThrow(() -> new PostNotFoundException(id));
+    }
+
+    // One query for a whole page, so myVote never costs one round trip per post.
+    private Map<Long, Short> votesFor(Long viewerId, List<Post> page) {
+        if (viewerId == null || page.isEmpty()) {
+            return new HashMap<>(); // get(null) must return null, not throw
+        }
+        List<PostVoteId> ids = page.stream().map(post -> new PostVoteId(post.getId(), viewerId)).toList();
+        return votes.findAllById(ids).stream()
+                .collect(Collectors.toMap(vote -> vote.getId().getPostId(), PostVote::getValue));
+    }
+
+    private Short voteOf(Long viewerId, Long postId) {
+        if (viewerId == null) {
+            return null;
+        }
+        return votes.findById(new PostVoteId(postId, viewerId)).map(PostVote::getValue).orElse(null);
     }
 
     /**
