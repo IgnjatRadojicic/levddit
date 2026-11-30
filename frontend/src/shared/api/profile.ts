@@ -1,4 +1,4 @@
-import type { ProfileOverviewResponse } from './contracts/profile'
+import type { KarmaResponse, ProfileOverviewResponse } from './contracts/profile'
 import type { UserProfileResponse } from './contracts/users'
 import { http } from './http'
 
@@ -12,6 +12,11 @@ export interface PublicUserProfile {
 
 export function getPublicUserProfile(username: string): Promise<PublicUserProfile> {
   return http<PublicUserProfile>(`/api/users/public/${encodeURIComponent(username)}`)
+}
+
+/** Karma from post-service. An unknown username gets 0, not 404: post-service doesn't know which users exist. */
+export function getUserKarma(username: string): Promise<KarmaResponse> {
+  return http<KarmaResponse>(`/api/karma/${encodeURIComponent(username)}`)
 }
 
 /*

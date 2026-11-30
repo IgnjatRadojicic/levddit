@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from './errors'
-import { getMyProfileOverview, getPublicUserProfile, updateMyName } from './profile'
+import { getMyProfileOverview, getPublicUserProfile, getUserKarma, updateMyName } from './profile'
 
 const fetchMock = vi.fn<typeof fetch>()
 
@@ -24,6 +24,12 @@ describe('profile data', () => {
     fetchMock.mockResolvedValue(json(200, { username: 'ana', firstName: 'Ana', lastName: 'User', createdAt: '2026-01-01T00:00:00Z' }))
     expect((await getPublicUserProfile('ana user')).username).toBe('ana')
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/users/public/ana%20user')
+  })
+
+  it('loads karma from post-service with an encoded username', async () => {
+    fetchMock.mockResolvedValue(json(200, { username: 'ana user', postKarma: 7, commentKarma: 5, karma: 12 }))
+    expect(await getUserKarma('ana user')).toEqual({ username: 'ana user', postKarma: 7, commentKarma: 5, karma: 12 })
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/karma/ana%20user')
   })
   it('reads the real account and leaves recent posts empty until an overview endpoint exists', async () => {
     fetchMock.mockResolvedValue(json(200, {
