@@ -83,3 +83,30 @@ themselves live in `src/shared/styles/theme.css` (see the README's Styling secti
 - Change password and Delete account are separate routes under the owner's `/profile`, inside the forum frame. The profile navigation wraps on phones; public profiles have no account controls.
 - Forms reuse the password fields, strength advice, notices and card tokens from the existing UI. Actions stack on phones. The delete screen is the confirmation step: it explains retained data, requires the current password and uses the solid danger button.
 - A password change keeps this device signed in and clears the fields on success. Account deletion shows its completed state while logging out; a failed logout offers only a logout retry.
+
+## Posts and comments (2026-11-30)
+
+Recorded from what is built: the feed card, the post page, creating and editing a post, and the comment list.
+
+| Decision | Value | Why |
+|---|---|---|
+| Feed card | White card with a hairline (`border-line`, `p-card-pad`): the meta line, the title, up to three lines of text, the images, then a footer with votes, comment count and Share. The border turns `line-strong` on hover | The same surface as the rest of the forum; a short preview keeps a feed easy to scan |
+| Card title | The text font (`font-text`) at `--t-card`, semibold, not the display font | A feed full of display-font titles is loud |
+| Whole card opens the post | A click anywhere on the card that isn't a link, a button or a text selection opens the post; a middle click or Ctrl/Cmd/Shift click opens it in a new tab. Keyboard users use the title link | A bigger target for the pointer, without nesting links inside links or breaking text selection |
+| Meta line | `l/community · u/author · 3h ago (edited)` in muted `text-label`, the community with its letter avatar. Left out inside the community's own feed; a deleted author shows `[deleted]`; the exact time is in the tooltip | Where, who and when at a glance, without repeating what the page already says |
+| Votes | Up arrow, score, down arrow. The chosen arrow is filled and the score turns accent blue. A click shows at once and goes back if the request fails, with "Couldn't vote, try again". Logged out, the arrows link to Log in; on your own post they are off, with a tooltip | Voting should feel instant; post-service refuses a vote on your own post (422) |
+| Comment count and Share | Pill-shaped text buttons with an icon. "3 comments" links to the post's `#comments`. Share copies the post's address and says "Link copied" for 2 seconds (to screen readers too), or "Couldn't copy" | The clipboard can be refused: say so rather than pretend |
+| One image | Card: full width, at most 400px tall, cropped (`object-cover`). Post page: the whole image, up to 80% of the window's height (`object-contain`). A click enlarges it | The feed stays even; the post page shows the picture as it was uploaded |
+| Two or three images | A carousel: a sideways strip that snaps to each image (swipe, trackpad), arrows from 640px, dots below, an "n / total" badge, the arrow keys once it has focus. 360px tall on a card, `min(70vh, 560px)` on the post page; images are shown whole. Smooth scrolling unless the user prefers reduced motion | The scroll position is the one source of truth for every way of moving; works without a mouse |
+| Enlarged image | A native `<dialog>` over the whole window on a 90% `ink` backdrop, with a close button. Escape or a click beside the image closes it; focus goes back to where it was; the page behind doesn't scroll | The native dialog brings focus handling and Escape with it |
+| Post page | The post and its comments on one white card, split by a hairline; the title in `text-h3`, the full text, the actions in the footer. Opens at the top, unless the link asks for `#comments` | One reading surface; the app doesn't restore scroll positions, so a post opened from halfway down the feed would open halfway down |
+| Missing post | "This post is gone" with a link back to Home, for a removed post and a mistyped link alike | post-service answers 404 for both, and the difference doesn't matter to the reader |
+| Edit | The author edits the title and text in their place (the title stays as a hidden heading for screen readers); images stay as they are. Cancel, then Save as the solid action button, on the right | Editing is light; post-service can't change a post's images |
+| Remove | The author or an admin. It asks in place ("Remove this post? It disappears for everyone.") with Cancel and Remove post, then goes to Home | One question needs no modal; the post no longer exists to go back to |
+| Create a post | `/l/:name/submit`: one white panel with "Create a post" and the community, then Title (focused), optional Text and optional images; Cancel and Post on the right. Logged out, it asks for a login first. Not a member: "Join and post" joins and sends what is already typed | Nothing typed has to be entered again |
+| Image picker | Up to 3 JPEG or PNG images, 5 MB each, as square previews in three columns, each with a button to take it out. A file that breaks a rule is left out, with the reason under the picker | The same limits as post-service, said before anything is uploaded |
+| Lists | Posts and comments newest first, 20 a page, the page in the URL. Skeletons while loading, an error with Try again, a muted note when empty; a link past the last page moves to the last one | A page survives back/forward and can be shared |
+| Comment | A row, not a box: a 32px avatar with a thin line running down beside the text to the next comment, then the username, OP in accent blue for the post's author, the time, "Edited …", the text and the score in points. Read-only for now | Light enough for long threads; post-service has no endpoints to write, remove or vote on comments yet |
+
+- Open: on the post page, Remove and its Remove post confirmation still use the neutral and solid action styles, not
+  `danger-outline` and `danger` from Destructive actions. The admin posts page already follows that section.

@@ -36,7 +36,8 @@ class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, ClientRegistrationRepository registrations,
                                             OAuthProperties oauth, JsonMapper json,
-                                            OAuth2AuthorizedClientManager clients, JwtDecoder adminAccessTokenDecoder) throws Exception {
+                                            OAuth2AuthorizedClientManager clients, JwtDecoder adminAccessTokenDecoder,
+                                            RefreshTokenRevoker refreshTokenRevoker) throws Exception {
         PathPatternRequestMatcher.Builder path = PathPatternRequestMatcher.withDefaults();
         var csrfTokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
         http
@@ -55,7 +56,10 @@ class SecurityConfig {
                 .oauth2Login(login -> login
                         .defaultSuccessUrl("/", true)
                         .failureUrl("/signin?error=session-ended"))
-                .logout(logout -> logout.logoutSuccessHandler(new LogoutResponses(registrations, oauth, json)))
+                // Revoke first: added steps run before Spring discards the session that holds the token.
+                .logout(logout -> logout
+                        .addLogoutHandler(refreshTokenRevoker)
+                        .logoutSuccessHandler(new LogoutResponses(registrations, oauth, json)))
                 // An API for a single-page app: "not logged in" is a 401 the page handles, never a redirect.
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
