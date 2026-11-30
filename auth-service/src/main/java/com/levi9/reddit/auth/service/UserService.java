@@ -4,6 +4,7 @@ import com.levi9.reddit.auth.dto.UpdateUserDTO;
 import com.levi9.reddit.auth.dto.AdminUpdateUserDTO;
 import com.levi9.reddit.auth.dto.UserProfileDTO;
 import com.levi9.reddit.auth.dto.PublicUserProfileDTO;
+import com.levi9.reddit.auth.dto.UserNameDTO;
 import com.levi9.reddit.auth.entity.User;
 import com.levi9.reddit.auth.entity.UserRole;
 import com.levi9.reddit.auth.exception.ConflictException;
@@ -43,9 +44,9 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public PublicUserProfileDTO getPublicProfileById(Long id) {
+    public UserNameDTO getPublicProfileById(Long id) {
         User user = requireExistingUser(users.findById(id));
-        return new PublicUserProfileDTO(user.getUsername(), user.getFirstName(), user.getLastName(), user.getCreatedAt());
+        return new UserNameDTO(user.getUsername());
     }
 
     @Transactional

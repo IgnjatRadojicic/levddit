@@ -109,9 +109,9 @@ class UserApiResourceServerTests {
         mvc.perform(get("/api/users/public/id/{id}", marko.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("marko"))
-                .andExpect(jsonPath("$.firstName").value("Marko"))
-                .andExpect(jsonPath("$.lastName").value("Markovic"))
-                .andExpect(jsonPath("$.createdAt").exists())
+                .andExpect(jsonPath("$.firstName").doesNotExist())
+                .andExpect(jsonPath("$.lastName").doesNotExist())
+                .andExpect(jsonPath("$.createdAt").doesNotExist())
                 .andExpect(jsonPath("$.email").doesNotExist())
                 .andExpect(jsonPath("$.role").doesNotExist())
                 .andExpect(jsonPath("$.banReason").doesNotExist());
