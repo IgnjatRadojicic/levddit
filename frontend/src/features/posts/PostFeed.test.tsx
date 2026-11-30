@@ -52,3 +52,22 @@ describe('PostFeed', () => {
     expect(html).toContain('Page 1 of 2 · 21 posts')
   })
 })
+
+describe('PostFeed for one author', () => {
+  it('asks for that author\'s posts', () => {
+    const client = new QueryClient()
+    client.setQueryData(queryKeys.me, null)
+    client.setQueryData(queryKeys.posts.list({ communityId: undefined, authorId: 5, page: 0, size: 20 }), {
+      content: [post], page: 0, size: 20, totalElements: 1, totalPages: 1,
+    })
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <PostFeed authorId={5} label="Posts by u/ana" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    // Only the author's own list is in the cache, so the post showing means the feed asked with authorId.
+    expect(html).toContain('First post')
+  })
+})

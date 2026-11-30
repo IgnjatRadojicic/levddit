@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
+import { PostFeed } from '@/features/posts/PostFeed'
 import { UserAvatar } from '@/features/users/UserAvatar'
 import { isApiError } from '@/shared/api/errors'
 import { getPublicUserProfile } from '@/shared/api/profile'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { routes } from '@/shared/config/routes'
 
-/** A public identity, available to visitors as well as logged-in users. */
+/** A public identity and the user's posts, available to visitors as well as logged-in users. */
 export function PublicProfilePage() {
   const { username = '' } = useParams()
   const { data, error, isPending, refetch } = useQuery({
@@ -27,12 +28,20 @@ export function PublicProfilePage() {
     )
   }
   return (
-    <header className="flex items-center gap-4 rounded-lg border border-line bg-bg p-card-pad">
-      <UserAvatar username={data.username} className="size-14 text-lead" />
-      <div className="min-w-0">
-        <h1 className="text-h3 break-words">{data.firstName} {data.lastName}</h1>
-        <p className="mt-1 break-words text-small text-muted">u/{data.username}</p>
-      </div>
-    </header>
+    <div className="grid gap-4">
+      <header className="flex items-center gap-4 rounded-lg border border-line bg-bg p-card-pad">
+        <UserAvatar username={data.username} className="size-14 text-lead" />
+        <div className="min-w-0">
+          <h1 className="text-h3 break-words">{data.firstName} {data.lastName}</h1>
+          <p className="mt-1 break-words text-small text-muted">u/{data.username}</p>
+        </div>
+      </header>
+      <section aria-labelledby="user-posts-title" className="grid gap-3">
+        <h2 id="user-posts-title" className="font-text text-(length:--t-card) leading-[1.3] font-semibold text-ink">
+          Posts by u/{data.username}
+        </h2>
+        <PostFeed authorId={data.id} label={`Posts by u/${data.username}`} emptyText={`u/${data.username} hasn't posted yet.`} />
+      </section>
+    </div>
   )
 }

@@ -6,11 +6,20 @@ import { PublicProfilePage } from './PublicProfilePage'
 
 const query = vi.hoisted(() => ({
   result: {} as Record<string, unknown>,
+  /** What the posts list under the profile gets. */
+  posts: {} as Record<string, unknown>,
   keys: [] as unknown[],
 }))
 
+// One fake for every query on the page: the profile, its posts list, and who is logged in (for the vote arrows).
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: (options: { queryKey: unknown }) => {
+  keepPreviousData: undefined,
+  useMutation: () => ({}),
+  useQueryClient: () => ({}),
+  useQuery: (options: { queryKey: readonly unknown[] }) => {
+    const [kind] = options.queryKey
+    if (kind === 'me') return { data: null, isPending: false }
+    if (kind === 'posts') return query.posts
     query.keys.push(options.queryKey)
     return query.result
   },
@@ -24,14 +33,34 @@ function render(username = 'ana') {
   )
 }
 
-beforeEach(() => { query.result = {}; query.keys = [] })
+beforeEach(() => { query.result = {}; query.posts = { isPending: true }; query.keys = [] })
 
 describe('PublicProfilePage', () => {
   it('shows the loaded public identity', () => {
-    query.result = { data: { username: 'ana', firstName: 'Ana', lastName: 'Jovanovic', createdAt: '2026-01-01T00:00:00Z' } }
+    query.result = { data: { id: 5, username: 'ana', firstName: 'Ana', lastName: 'Jovanovic', createdAt: '2026-01-01T00:00:00Z' } }
     const html = render()
     expect(html).toContain('Ana Jovanovic')
     expect(html).toContain('u/ana')
+  })
+
+  it('lists the user\'s posts under the profile, or says there are none', () => {
+    query.result = { data: { id: 5, username: 'ana', firstName: 'Ana', lastName: 'Jovanovic', createdAt: '2026-01-01T00:00:00Z' } }
+    query.posts = {
+      data: {
+        content: [{
+          id: 9, title: 'Release notes', content: null, authorId: 5, authorUsername: 'ana', communityId: 1,
+          communityName: 'backend', score: 2, commentCount: 0, createdAt: '2026-11-29T10:00:00Z', updatedAt: null, images: [],
+        }],
+        page: 0, size: 20, totalElements: 1, totalPages: 1,
+      },
+    }
+    const html = render()
+    expect(html).toMatch(/Posts by u\/(<!-- -->)?ana/)
+    expect(html).toContain('<ul aria-label="Posts by u/ana"')
+    expect(html).toContain('Release notes')
+
+    query.posts = { data: { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 } }
+    expect(render()).toContain('u/ana hasn&#x27;t posted yet.')
   })
 
   it('shows a loading state', () => {
