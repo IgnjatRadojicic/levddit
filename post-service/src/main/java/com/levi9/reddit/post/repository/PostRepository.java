@@ -35,6 +35,13 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     @Query("select p from Post p where lower(p.authorUsername) = lower(:username) and p.removedAt is null")
     Page<Post> findVisibleByAuthorUsername(@Param("username") String username, Pageable pageable);
 
+    // Post half of karma: removed posts stop counting. 0 when the user has no posts.
+    @Query("""
+            select coalesce(sum(p.score), 0) from Post p
+            where lower(p.authorUsername) = lower(:username) and p.removedAt is null
+            """)
+    long sumVisibleScoreByAuthorUsername(@Param("username") String username);
+
     // Spring Data escapes % and _ in the search text, so they match literally instead of as wildcards.
     Page<Post> findByTitleContainingIgnoreCaseAndRemovedAtIsNull(String title, Pageable pageable);
 
