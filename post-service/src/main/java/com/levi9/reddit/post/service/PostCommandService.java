@@ -32,12 +32,17 @@ public class PostCommandService {
     private final PostRepository posts;
     private final CommunityDirectory communities;
     private final NewPostWriter newPosts;
+    private final ImageSanitizer imageSanitizer;
     private final Clock clock;
 
     /**
      * Creates a post with up to three images. Everything that can reject the request (images, community,
      * membership) is checked first, outside any transaction and before any file goes to storage; only the upload
      * and the save run in a transaction ({@link NewPostWriter}).
+     *
+     * <p>Order matters: the cheap image checks (count, size, format) come first, then the community and membership,
+     * and only then the expensive decoding ({@link ImageSanitizer}), so a caller who may not post here can't make
+     * the service decode photos.
      *
      * @param images raw file bytes in the order the client sent them; may be empty
      * @throws ValidationException                  too many images, one too large or not an image (422)
@@ -53,7 +58,8 @@ public class PostCommandService {
         if (!communities.isMember(communityId, actor.id())) {
             throw new NotCommunityMemberException(communityId);
         }
-        return newPosts.write(request, communityName, uploads, actor);
+        List<ImageUpload> sanitized = imageSanitizer.sanitize(uploads);
+        return newPosts.write(request, communityName, sanitized, actor);
     }
 
     /**

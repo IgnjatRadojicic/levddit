@@ -54,7 +54,6 @@ services:
       SPRING_PROFILES_ACTIVE: dev
       AUTH_JWKS_URI: http://auth-service:8081/oauth2/jwks   # where the public key comes from
       APP_S3_ENDPOINT: http://moto:5000   # Moto, a fake S3; local only
-      APP_MOCKAUTH_ENABLED: "true"   # local only, see docs/production-changes.md
       COMMUNITY_SERVICE_URL: http://community-service:8082   # /internal community and membership checks
     depends_on:
       postgres:
