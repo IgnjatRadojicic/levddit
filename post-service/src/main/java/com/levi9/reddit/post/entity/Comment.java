@@ -1,5 +1,6 @@
 package com.levi9.reddit.post.entity;
 
+import com.levi9.reddit.post.exception.CommentRemovalForbiddenException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -61,5 +62,17 @@ public class Comment {
         Instant removedAt = Objects.requireNonNull(at, "at");
         this.removedBy = Objects.requireNonNull(userId, "userId");
         this.removedAt = removedAt;
+    }
+
+    /** Returns true only when this call removes a visible comment. */
+    public boolean removeBy(Actor actor, Instant at) {
+        if (authorId != actor.id() && !actor.admin()) {
+            throw new CommentRemovalForbiddenException(id);
+        }
+        if (removedAt != null) {
+            return false;
+        }
+        remove(actor.id(), at);
+        return true;
     }
 }
