@@ -58,7 +58,7 @@ public class CommunityMembershipService {
     public PageDTO<CommunityDTO> findMyCommunities(long userId, int page, int size) {
         Pageable pageable = PageRequest.of(page, size);
         Page<Community> joined = members.findJoinedCommunities(userId, pageable);
-        return toPage(joined, community -> new CommunityDTO(community.getName(), community.getMemberCount()));
+        return toPage(joined, community -> new CommunityDTO(community.getName(), community.getMemberCount(), true));
     }
 
     /** The caller's membership by name; a missing or inactive community is a 404. */

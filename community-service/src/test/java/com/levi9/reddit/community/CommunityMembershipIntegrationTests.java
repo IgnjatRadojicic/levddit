@@ -2,6 +2,7 @@ package com.levi9.reddit.community;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.levi9.reddit.community.dto.CommunityDTO;
 import com.levi9.reddit.community.dto.PageDTO;
@@ -11,7 +12,9 @@ import com.levi9.reddit.community.entity.CommunityMemberId;
 import com.levi9.reddit.community.exception.CommunityNotFoundException;
 import com.levi9.reddit.community.repository.CommunityMemberRepository;
 import com.levi9.reddit.community.repository.CommunityRepository;
+import com.levi9.reddit.community.dto.CommunitySort;
 import com.levi9.reddit.community.service.CommunityMembershipService;
+import com.levi9.reddit.community.service.CommunityService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +46,9 @@ class CommunityMembershipIntegrationTests {
 
     @Autowired
     private CommunityMembershipService membershipService;
+
+    @Autowired
+    private CommunityService communityService;
 
     @AfterEach
     void cleanUp() {
@@ -102,6 +108,23 @@ class CommunityMembershipIntegrationTests {
 
         assertThat(result.content()).extracting(CommunityDTO::name).containsExactly("frontend", "backend");
         assertThat(result.totalElements()).isEqualTo(2);
+    }
+
+    @Test
+    void publicReads_markOnlyTheViewersOwnMemberships() {
+        communityRepository.save(new Community("backend", 1L));
+        communityRepository.save(new Community("frontend", 1L));
+        membershipService.join("backend", 42L);
+        membershipService.join("frontend", 7L);
+
+        PageDTO<CommunityDTO> asMember = communityService.findCommunities(CommunitySort.NEW, null, 0, 10, 42L);
+        PageDTO<CommunityDTO> asVisitor = communityService.findCommunities(CommunitySort.NEW, null, 0, 10, null);
+
+        assertThat(asMember.content()).extracting(CommunityDTO::name, CommunityDTO::joined)
+                .containsExactlyInAnyOrder(tuple("backend", true), tuple("frontend", false));
+        assertThat(asVisitor.content()).extracting(CommunityDTO::joined).containsOnly(false);
+        assertThat(communityService.getCommunity("backend", 42L).joined()).isTrue();
+        assertThat(communityService.getCommunity("frontend", 42L).joined()).isFalse();
     }
 
     private static CommunityMember member(long communityId, Instant joinedAt) {
