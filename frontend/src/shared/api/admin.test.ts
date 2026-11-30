@@ -81,13 +81,10 @@ describe('admin gateway contracts', () => {
     expect(request()).toMatchObject({ path: '/api/communities/new-team', method: 'PATCH', body: { description: 'Updated' } })
   })
 
-  it('uses reversible shutdown endpoints and soft post removal', async () => {
+  it('uses the permanent shutdown endpoint and soft post removal', async () => {
     noContent()
     await adminApi.deactivateCommunity('frontend')
     expect(request()).toMatchObject({ path: '/api/communities/frontend', method: 'DELETE' })
-    noContent()
-    await adminApi.reactivateCommunity('frontend')
-    expect(request()).toMatchObject({ path: '/api/communities/frontend/reactivate', method: 'POST' })
     noContent()
     await adminApi.removePost(42)
     expect(request()).toMatchObject({ path: '/api/posts/42', method: 'DELETE' })

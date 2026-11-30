@@ -26,15 +26,16 @@ export function AdminCommunitiesPage() {
   const filters: AdminCommunityFilters = { name: name || undefined, status: status === 'all' ? undefined : status, page, size: 10, sort }
   const list = useQuery({ queryKey: queryKeys.communities.adminList(filters), queryFn: () => adminApi.communities(filters) })
   const [editor, setEditor] = useState<{ name?: string } | null>(null)
-  const [target, setTarget] = useState<{ name: string; inactive: boolean } | null>(null)
+  const [target, setTarget] = useState<{ name: string } | null>(null)
   const [message, setMessage] = useState('')
   const client = useQueryClient()
-  const changeStatus = useMutation({
-    mutationFn: ({ name, inactive }: { name: string; inactive: boolean }) => inactive ? adminApi.reactivateCommunity(name) : adminApi.deactivateCommunity(name),
-    onSuccess: (_, target) => {
+  const shutDown = useMutation({
+    mutationFn: (name: string) => adminApi.deactivateCommunity(name),
+    onSuccess: (_, name) => {
       setTarget(null)
-      setMessage(`l/${target.name} ${target.inactive ? 'reactivated' : 'shut down'}.`)
+      setMessage(`l/${name} shut down.`)
       void client.invalidateQueries({ queryKey: queryKeys.communities.all }); void client.invalidateQueries({ queryKey: ['admin', 'community'] })
+      void client.invalidateQueries({ queryKey: queryKeys.posts.all }); void client.invalidateQueries({ queryKey: queryKeys.admin.posts })
     },
   })
   function update(key: string, value: string) {
@@ -88,7 +89,7 @@ export function AdminCommunitiesPage() {
               </div>
               <div className="flex flex-wrap gap-2 max-sm:w-full">
                 {community.active && <Button variant="secondary" onClick={() => { setMessage(''); setEditor({ name: community.name }) }}>Edit details</Button>}
-                <Button variant={community.active ? 'danger-outline' : 'secondary'} onClick={() => { changeStatus.reset(); setTarget({ name: community.name, inactive: !community.active }) }}>{community.active ? 'Shut down' : 'Reactivate'}</Button>
+                {community.active && <Button variant="danger-outline" onClick={() => { shutDown.reset(); setTarget({ name: community.name }) }}>Shut down</Button>}
               </div>
             </li>)}
           </ul>}
@@ -98,8 +99,8 @@ export function AdminCommunitiesPage() {
       </>
     )}
     {editor && <CommunityEditor name={editor.name} onClose={() => setEditor(null)} onSaved={name => { setEditor(null); setMessage(`l/${name} saved.`); void client.invalidateQueries({ queryKey: queryKeys.communities.all }); void client.invalidateQueries({ queryKey: ['admin', 'community'] }) }} />}
-    {target && <ConfirmAction destructive={!target.inactive} title={`${target.inactive ? 'Reactivate' : 'Shut down'} l/${target.name}?`} label={target.inactive ? 'Reactivate community' : 'Shut down community'} pending={changeStatus.isPending} error={changeStatus.error} onClose={() => setTarget(null)} onConfirm={() => changeStatus.mutate(target)}>
-      {target.inactive ? 'This community will become visible in the directory and accept members and new posts again.' : 'This hides the community from the directory and prevents new posts. Its data is kept, and you can reactivate it later.'}
+    {target && <ConfirmAction destructive title={`Shut down l/${target.name}?`} label="Shut down community" pending={shutDown.isPending} error={shutDown.error} onClose={() => setTarget(null)} onConfirm={() => shutDown.mutate(target.name)}>
+      This permanently hides the community and removes its posts from every feed. It cannot be undone.
     </ConfirmAction>}
   </section>
 }

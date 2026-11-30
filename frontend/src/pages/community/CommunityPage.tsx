@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { CommunityAvatar } from '@/features/communities/CommunityAvatar'
 import { CommunityHeader } from '@/features/communities/CommunityHeader'
@@ -7,9 +6,7 @@ import { InactiveCommunityNotice } from '@/features/communities/InactiveCommunit
 import { useCommunity, useInactiveCommunity } from '@/features/communities/hooks'
 import { PostFeed } from '@/features/posts/PostFeed'
 import { useCurrentUser } from '@/features/users/useCurrentUser'
-import { reactivateCommunity } from '@/shared/api/communities'
 import { isApiError } from '@/shared/api/errors'
-import { queryKeys } from '@/shared/api/queryKeys'
 import { routes } from '@/shared/config/routes'
 
 /** `/l/:name`: the community's header, its Posts tab, and the posts written in it. */
@@ -20,20 +17,9 @@ export function CommunityPage() {
   const { data, error, isPending, refetch } = useCommunity(name)
   const missing = isApiError(error) && error.status === 404
   const inactive = useInactiveCommunity(name, missing && isAdmin)
-  const client = useQueryClient()
   // Keyed by name, so navigating to another community never inherits this page's shut-down state.
   const [shutDownName, setShutDownName] = useState<string | null>(null)
   const shutDown = shutDownName === name
-
-  const reactivate = useMutation({
-    mutationFn: () => reactivateCommunity(name),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.communities.all })
-      setShutDownName(null)
-      // The detail endpoint will answer again now that the community is active.
-      void refetch()
-    },
-  })
 
   const loading = (
     <div aria-busy="true" aria-label="Loading community" className="flex items-center gap-4 rounded-lg border border-line bg-bg p-card-pad">
@@ -45,17 +31,15 @@ export function CommunityPage() {
     </div>
   )
 
-  const reactivateError = reactivate.isError ? `Couldn't reactivate l/${name}. Try again.` : null
-
   // Public content never waits for /api/me: an anonymous 401 there must not hide the community.
-  if (isPending || (missing && isAdmin && inactive.isPending) || reactivate.isPending) return loading
+  if (isPending || (missing && isAdmin && inactive.isPending)) return loading
 
-  // An admin who just deactivated this community stays on the page, with a way to undo it.
+  // An admin who just shut this community down stays on the page with an explanation.
   if (shutDown && data) {
     return (
       <section aria-labelledby="community-title" className="grid gap-card-gap">
         <CommunityHeader key={data.id} community={data} shutDown />
-        <InactiveCommunityNotice name={data.name} onReactivate={() => reactivate.mutate()} pending={reactivate.isPending} error={reactivateError} />
+        <InactiveCommunityNotice name={data.name} />
         <Link to={routes.communities} className="w-fit text-small font-medium text-accent underline underline-offset-2">Back to communities</Link>
       </section>
     )
@@ -76,7 +60,7 @@ export function CommunityPage() {
             </p>
           </div>
         </header>
-        <InactiveCommunityNotice name={community.name} onReactivate={() => reactivate.mutate()} pending={reactivate.isPending} error={reactivateError} />
+        <InactiveCommunityNotice name={community.name} />
         <Link to={routes.communities} className="w-fit text-small font-medium text-accent underline underline-offset-2">Back to communities</Link>
       </section>
     )
@@ -102,7 +86,7 @@ export function CommunityPage() {
   return (
     <section aria-labelledby="community-title" className="grid gap-card-gap">
       {/* Keyed so a cached community never inherits another one's unsaved draft or dialog state. */}
-      <CommunityHeader key={data.id} community={data} onDeactivated={() => setShutDownName(name)} />
+      <CommunityHeader key={data.id} community={data} onShutDown={() => setShutDownName(name)} />
       <nav aria-label="Community sections">
         <span aria-current="page" className="inline-flex h-btn items-center rounded-btn bg-surface px-4 text-small font-semibold text-ink">
           Posts

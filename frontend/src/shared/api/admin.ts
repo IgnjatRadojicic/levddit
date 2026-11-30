@@ -83,7 +83,6 @@ export const adminApi = {
   createCommunity: (body: CreateCommunityRequest) => http<Omit<CommunityDetailResponse, 'joined'>>('/api/communities', { method: 'POST', body }),
   editCommunity: (name: string, description: string) => http<void>(communityPath(name), { method: 'PATCH', body: { description } }),
   deactivateCommunity: (name: string) => http<void>(communityPath(name), { method: 'DELETE' }),
-  reactivateCommunity: (name: string) => http<void>(`${communityPath(name)}/reactivate`, { method: 'POST' }),
   banUser: (username: string, reason: string) => http<void>(banPath(username), { method: 'POST', body: { reason } }),
   unbanUser: (username: string) => http<void>(banPath(username), { method: 'DELETE' }),
   posts: (q: string, page: number) => http<PageResponse<ModerationPost>>('/api/posts', { query: { q: q || undefined, page, size: 10 } }),

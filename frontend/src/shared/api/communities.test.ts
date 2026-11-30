@@ -10,7 +10,6 @@ import {
   joinCommunity,
   leaveCommunity,
   listCommunities,
-  reactivateCommunity,
   updateCommunityDescription,
 } from './communities'
 
@@ -155,7 +154,7 @@ describe('admin create (mocked)', () => {
   })
 })
 
-describe('admin edit, shut-down and reactivation (real API)', () => {
+describe('admin edit and permanent shut-down (real API)', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
     vi.stubGlobal('document', { cookie: 'XSRF-TOKEN=gateway-token' })
@@ -175,12 +174,10 @@ describe('admin edit, shut-down and reactivation (real API)', () => {
     expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('gateway-token')
   })
 
-  it('shuts down with DELETE and reactivates with POST', async () => {
+  it('shuts down permanently with a single DELETE', async () => {
     await deactivateCommunity('food')
-    await reactivateCommunity('food')
     expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
       ['/api/communities/food', 'DELETE'],
-      ['/api/communities/food/reactivate', 'POST'],
     ])
   })
 })
