@@ -39,7 +39,8 @@ public class UserService {
     @Transactional(readOnly = true)
     public PublicUserProfileDTO getPublicProfile(String username) {
         User user = requireExistingUser(users.findByUsernameIgnoringCase(username));
-        return new PublicUserProfileDTO(user.getUsername(), user.getFirstName(), user.getLastName(), user.getCreatedAt());
+        return new PublicUserProfileDTO(
+                user.getId(), user.getUsername(), user.getFirstName(), user.getLastName(), user.getCreatedAt());
     }
 
     @Transactional

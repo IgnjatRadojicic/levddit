@@ -90,6 +90,7 @@ class UserApiResourceServerTests {
     void publicProfileIsAnonymousAndContainsNoPrivateAccountData() throws Exception {
         mvc.perform(get("/api/users/public/MARKO"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(marko.getId()))
                 .andExpect(jsonPath("$.username").value("marko"))
                 .andExpect(jsonPath("$.firstName").value("Marko"))
                 .andExpect(jsonPath("$.lastName").value("Markovic"))
