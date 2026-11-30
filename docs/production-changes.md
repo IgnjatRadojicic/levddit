@@ -175,15 +175,6 @@ picking up RDS password rotations.
   request). Any proxy in front of the gateway (load balancer, ingress, nginx) must allow request bodies of at least
   16 MB, or uploads fail there with 413 before reaching the service.
 
-### Mock authentication
-- **Local:** `docker-compose.yml` sets `APP_MOCKAUTH_ENABLED=true`, which gives every request without a token a
-  made-up JWT caller: by default user id `1`, username `mockuser`, role `USER`. The optional headers
-  `X-Mock-User-Id`, `X-Mock-Username` and `X-Mock-Roles` (comma-separated, e.g. `USER,ADMIN`) switch the caller per
-  request, e.g. to check that editing someone else's post is rejected. A real access token always wins over the
-  mock. It keeps the write endpoints usable while nobody can log in through the browser yet. Startup logs a WARN while the mock filter is registered.
-- **Production:** the flag defaults to `false` in code, so leave `APP_MOCKAUTH_ENABLED` unset or `false`. Turning it on would let anyone act as any user,
-  including ADMIN, by sending a header.
-
 ### community-service client
 - Creating a post asks community-service whether the community is active (`GET /internal/communities/{id}`) and
   whether the caller has joined it (`GET /internal/communities/{id}/members/{userId}`). 404 means no (422
