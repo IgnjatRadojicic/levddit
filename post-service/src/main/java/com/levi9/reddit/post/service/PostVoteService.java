@@ -15,8 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Reddit-style voting on posts: one vote per user and post, -1 or 1. Clicking the same arrow twice takes the vote
- * back; the other arrow switches it. The cached {@code posts.score} always moves by new minus old in the same
+ * Reddit-style voting on posts: one vote per user and post, -1 or 1. Repeating a vote is harmless;
+ * DELETE takes it back. The cached {@code posts.score} always moves by new minus old in the same
  * transaction as the vote row, and the post row is locked so concurrent votes on one post cannot interleave.
  */
 @Service
