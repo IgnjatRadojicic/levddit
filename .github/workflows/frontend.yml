@@ -50,9 +50,7 @@ jobs:
       contents: read
       id-token: write    # trade GitHub's OIDC token for AWS credentials
       actions: read      # download the build from the build job
-    defaults:
-      run:
-        working-directory: frontend
+    # No checkout here, so no frontend/ folder: steps run from the workspace root and the build lands in dist/.
     env:
       AWS_REGION: eu-central-1
     steps:
@@ -69,7 +67,7 @@ jobs:
     - uses: actions/download-artifact@v4
       with:
         name: frontend-dist
-        path: frontend/dist
+        path: dist
     - name: AWS credentials (frontend deploy role, main only)
       uses: aws-actions/configure-aws-credentials@v5
       with:
