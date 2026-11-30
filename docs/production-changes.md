@@ -51,7 +51,26 @@ Add an entry whenever you introduce a local-only shortcut. Each entry says what 
   (`admin@levddit.local` / `admin-password`, `app.dev-admin.*`, overridable with `APP_DEVADMIN_*`), so admin
   endpoints can be tried with a real token on a fresh database. An existing account is never changed.
 - **Production:** nothing to set or remove: the code only exists in the dev profile. Because the password is in the
-  repo, never run the dev profile anywhere others can reach. Promote real admins in the database.
+  repo, never run the dev profile anywhere others can reach. The first real admin is the bootstrap admin below.
+
+### First admin account (bootstrap admin)
+A fresh database has no admin, and only an admin can create another one. `BootstrapAdminAccount` creates the first
+one at startup from `app.bootstrap-admin.username`, `.email` and `.password`. It does nothing while any ADMIN exists,
+never promotes an existing account with that email or username, and stops startup if the values break the
+registration rules. Locally the settings are unset, so it never runs.
+
+On AWS the values come from the `levddit/bootstrap-admin` secret, which auth-service imports itself as `optional:`
+(Terraform creates it empty). Once:
+1. Put the value in: `aws secretsmanager put-secret-value --secret-id levddit/bootstrap-admin --secret-string file://admin.json`
+   with `{"username": "...", "email": "...", "password": "..."}` (password at least 12 characters). Delete the local
+   file afterwards.
+2. Restart auth-service: `aws ecs update-service --cluster levddit --service auth-service --force-new-deployment`.
+   Its log says `Created bootstrap admin account ...`.
+3. Log in and change the password on the profile page, so the one in the secret no longer works.
+
+Leave the secret in place afterwards. If you do delete it, force a new auth-service deployment right after: the
+secret poller (every 30 s) fails on a secret that loaded at startup and is gone, and while it fails it also stops
+picking up RDS password rotations.
 
 ## gateway
 
@@ -113,8 +132,12 @@ Add an entry whenever you introduce a local-only shortcut. Each entry says what 
 
 ### Credentials
 - **Local:** `docker-compose.yml` falls back to `reddit` / `reddit_local` when `.env` does not override them.
-- **Production:** set a strong `POSTGRES_PASSWORD` (or the RDS credentials) through the environment. Never rely on
-  the compose defaults.
+- **Production:** RDS generates the master password and stores it in a Secrets Manager secret it owns; the
+  username and password reach the apps through `SPRING_CONFIG_IMPORT` in the ECS environment. Secrets Manager's
+  managed rotation runs every 7 days by default. Each app polls the secret every 30 s and updates its Hikari pool
+  in place, so rotation needs no redeploy. Variables that do not come from a secret (service URLs, JWKS URI,
+  bucket, region, trusted proxies) stay as plain ECS environment variables and change with a new task definition.
+  Never rely on the compose defaults.
 
 ### Published port
 - **Local:** Postgres is published on `5432` so you can connect from the host.
@@ -144,9 +167,10 @@ Add an entry whenever you introduce a local-only shortcut. Each entry says what 
 ## post-service
 
 ### S3
-- **Local:** `APP_S3_ENDPOINT=http://moto:5000` points post-service at Moto, a fake S3.
-- **Production:** remove `APP_S3_ENDPOINT` so the AWS SDK uses real S3, and set `S3_BUCKET` and `AWS_REGION`
-  if they differ from the defaults (`levddit-post-images`, `eu-central-1`).
+- **Local:** the dev profile points post-service at Moto, a fake S3 (`localhost:5000`; compose sets
+  `APP_S3_ENDPOINT=http://moto:5000`), with Moto's `test` key pair.
+- **Production:** no endpoint and no keys, so the AWS SDK uses real S3 with the ECS task role. Set
+  `S3_BUCKET` and `AWS_REGION` if they differ from the defaults (`levddit-post-images`, `eu-central-1`).
 - **Upload size:** `POST /api/posts` accepts up to 3 images of 5 MB each (`spring.servlet.multipart.*`, 16 MB per
   request). Any proxy in front of the gateway (load balancer, ingress, nginx) must allow request bodies of at least
   16 MB, or uploads fail there with 413 before reaching the service.

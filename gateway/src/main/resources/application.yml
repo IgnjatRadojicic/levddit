@@ -6,12 +6,19 @@ server:
     use-relative-redirects: true
   servlet:
     session:
+      # How long a session lives without requests. Same as auth-service's refresh-token-ttl, so the refresh token
+      # decides when a login ends (7 days without activity). Logout, a ban or a password change still end it at the
+      # next refresh: the refresh token is gone, and RefreshFailedFilter ends the session.
+      timeout: 7d
       # The browser's only credential. Not readable by scripts, not sent on cross-site requests, only sent over
       # HTTPS (the dev profile allows plain http://localhost).
       cookie:
         http-only: true
         same-site: lax
         secure: true
+        # Kept when the browser closes. Spring Session writes the cookie only when the session id changes (at login),
+        # so this counts from login, not from the last request: a hard cap where even an active user logs in again.
+        max-age: 30d
 
 spring:
   application:
@@ -26,6 +33,10 @@ spring:
     jdbc:
       initialize-schema: never   # Flyway owns the tables (V1__spring_session.sql)
   cloud:
+    aws:
+      secretsmanager:
+        # Local runs have no AWS credentials or secret to read. Production turns it on with an env var.
+        enabled: false
     gateway:
       server:
         webmvc:
