@@ -1,3 +1,4 @@
+import { type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { CommunityResponse } from '@/shared/api/contracts/communities'
 import { routes } from '@/shared/config/routes'
@@ -6,10 +7,12 @@ import { JoinCommunityButton } from './JoinCommunityButton'
 
 export interface CommunityListItemProps {
   community: CommunityResponse
+  /** Replaces Join where membership is already known, e.g. the "Joined" view. */
+  action?: ReactNode
 }
 
 /** One row in a community list: avatar, link, member count and Join. */
-export function CommunityListItem({ community }: CommunityListItemProps) {
+export function CommunityListItem({ community, action }: CommunityListItemProps) {
   return (
     <li className="flex items-center gap-3 rounded-lg border border-line bg-bg p-card-pad">
       <CommunityAvatar name={community.name} />
@@ -21,7 +24,7 @@ export function CommunityListItem({ community }: CommunityListItemProps) {
           {community.memberCount} member{community.memberCount === 1 ? '' : 's'}
         </span>
       </div>
-      <JoinCommunityButton name={community.name} />
+      {action ?? <JoinCommunityButton name={community.name} />}
     </li>
   )
 }

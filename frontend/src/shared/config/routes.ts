@@ -30,6 +30,8 @@ export const routes = {
 
   /** The searchable community directory. */
   communities: communitiesPath,
+  /** The "Joined" view of the directory: only the communities the caller is a member of. */
+  communitiesJoined: `${communitiesPath}?view=joined`,
   /** Where the header search lands: post titles and community names matching the trimmed query, or discovery if empty. */
   communitiesSearch: (name: string) => {
     const q = name.trim()

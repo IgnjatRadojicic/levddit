@@ -2,10 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import type { MeResponse } from '@/shared/api/contracts/auth'
 import type { PageResponse } from '@/shared/api/contracts/common'
 import type { CommunityResponse } from '@/shared/api/contracts/communities'
 import type { PostResponse } from '@/shared/api/contracts/posts'
 import { queryKeys } from '@/shared/api/queryKeys'
+import { routes } from '@/shared/config/routes'
 import { DiscoverPage } from './DiscoverPage'
 
 const post: PostResponse = {
@@ -23,6 +25,7 @@ const post: PostResponse = {
   images: [],
 }
 const community: CommunityResponse = { name: 'react', memberCount: 12 }
+const user: MeResponse = { id: 1, username: 'demo', roles: ['USER'] }
 
 function page<T>(content: T[], totalElements = content.length): PageResponse<T> {
   return { content, page: 0, size: 5, totalElements, totalPages: Math.ceil(totalElements / 5) }
@@ -33,6 +36,8 @@ interface Seed {
   searchCommunities?: PageResponse<CommunityResponse>
   posts?: PageResponse<PostResponse>
   communities?: PageResponse<CommunityResponse>
+  joined?: PageResponse<CommunityResponse>
+  me?: MeResponse | null
 }
 
 /** Renders with the lists already in the cache, so nothing is fetched. */
@@ -42,11 +47,13 @@ function render(url: string, seed: Seed = {}) {
   const q = params.get('q') ?? ''
   const postsPage = Number(params.get('postsPage') ?? 0)
   const communitiesPage = Number(params.get('communitiesPage') ?? 0)
+  client.setQueryData(queryKeys.me, seed.me === undefined ? null : seed.me)
   // no-op: primes the same keys the page reads, without touching the network
   if (seed.searchPosts) client.setQueryData(queryKeys.posts.list({ q, page: postsPage, size: 5 }), seed.searchPosts)
   if (seed.searchCommunities) client.setQueryData(queryKeys.communities.list({ name: q, sort: 'new', page: communitiesPage, size: 10 }), seed.searchCommunities)
   if (seed.posts) client.setQueryData(queryKeys.posts.list({ page: postsPage, size: 5 }), seed.posts)
   if (seed.communities) client.setQueryData(queryKeys.communities.list({ sort: 'new', page: communitiesPage, size: 10 }), seed.communities)
+  if (seed.joined) client.setQueryData(queryKeys.communities.mineList({ page: communitiesPage, size: 10 }), seed.joined)
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[url]}>
@@ -114,5 +121,31 @@ describe('DiscoverPage', () => {
     expect(html).toContain('Page 2 of 3 · 11 posts')
     expect(html).toContain('l/react')
     expect(html).not.toContain('No communities found.')
+  })
+
+  it('offers a Joined view in the view switcher', () => {
+    expect(render('/communities', discoverySeed)).toContain('>Joined</button>')
+  })
+
+  it('lists only joined communities in the Joined view, without posts or a sort control', () => {
+    const html = render('/communities?view=joined', { me: user, joined: page([community]) })
+    expect(html).toContain('>Your communities</h2>')
+    expect(html).toContain('l/react')
+    expect(html).toContain('>Joined</span>')
+    expect(html).not.toContain('id="discover-posts-title"')
+    expect(html).not.toContain('community-sort')
+    expect(html).not.toContain('>Join</button>')
+  })
+
+  it('asks a logged-out visitor to log in for the Joined view', () => {
+    const html = render('/communities?view=joined', { me: null })
+    expect(html).toContain('Log in to see your communities')
+    expect(html).toContain(`href="${routes.login}"`)
+    expect(html).not.toContain('l/react')
+  })
+
+  it('has an empty state in the Joined view', () => {
+    expect(render('/communities?view=joined', { me: user, joined: page([]) }))
+      .toContain("You haven&#x27;t joined any communities yet.")
   })
 })
