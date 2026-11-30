@@ -135,16 +135,33 @@ describe('top posts (mocked)', () => {
 })
 
 describe('votes', () => {
-  it('sends nothing for a post vote while post-service has no vote endpoint', async () => {
-    const fetchMock = vi.fn<typeof fetch>()
+  const fetchMock = vi.fn<typeof fetch>()
+
+  beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
-    try {
-      await votePost(1, -1)
-      await unvotePost(1)
-      expect(fetchMock).not.toHaveBeenCalled()
-    } finally {
-      vi.unstubAllGlobals()
-    }
+  })
+
+  afterEach(() => {
+    fetchMock.mockReset()
+    vi.unstubAllGlobals()
+  })
+
+  it.each([1, -1] as const)('puts a %i vote on the post, with the CSRF header', async value => {
+    vi.stubGlobal('document', { cookie: 'XSRF-TOKEN=gateway-token' })
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }))
+    await expect(votePost(42, value)).resolves.toBeUndefined()
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe('/api/posts/42/vote')
+    expect(init).toMatchObject({ method: 'PUT', body: JSON.stringify({ value }) })
+    expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('gateway-token')
+  })
+
+  it('takes a vote back with a bodyless DELETE and accepts the 204', async () => {
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }))
+    await expect(unvotePost(42)).resolves.toBeUndefined()
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts/42/vote')
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'DELETE' })
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBeUndefined()
   })
 
   it('refuses a vote on your own comment with 422', async () => {
