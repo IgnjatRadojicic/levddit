@@ -30,6 +30,11 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     Page<Post> findByAuthorIdAndRemovedAtIsNull(Long authorId, Pageable pageable);
 
+    // Usernames are unique ignoring case (as in auth-service), so u/Ana and u/ana are one author.
+    // lower() matches the ix_posts_author_username index.
+    @Query("select p from Post p where lower(p.authorUsername) = lower(:username) and p.removedAt is null")
+    Page<Post> findVisibleByAuthorUsername(@Param("username") String username, Pageable pageable);
+
     // Spring Data escapes % and _ in the search text, so they match literally instead of as wildcards.
     Page<Post> findByTitleContainingIgnoreCaseAndRemovedAtIsNull(String title, Pageable pageable);
 

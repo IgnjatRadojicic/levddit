@@ -56,9 +56,10 @@ public class PostController {
             @RequestParam(required = false) Long communityId,
             @RequestParam(required = false) @Size(max = 300) String q,
             @RequestParam(required = false) @Min(1) Long authorId,
+            @RequestParam(required = false) @Size(max = 30) String authorUsername,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return postQueryService.findPosts(communityId, q, authorId, page, size);
+        return postQueryService.findPosts(communityId, q, authorId, authorUsername, page, size);
     }
 
     @GetMapping("/top")

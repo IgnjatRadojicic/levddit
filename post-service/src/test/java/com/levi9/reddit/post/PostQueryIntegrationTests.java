@@ -91,6 +91,21 @@ class PostQueryIntegrationTests {
     }
 
     @Test
+    void filtersByAuthorUsernameIgnoringCaseAndSkipsRemovedPosts() throws Exception {
+        mockMvc.perform(get("/api/posts").param("authorUsername", "LUKA"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].title").value(contains("First in backend")))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    void rejectsAuthorUsernameCombinedWithAnotherFilter() throws Exception {
+        mockMvc.perform(get("/api/posts").param("authorUsername", "luka").param("q", "spring"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorType").value("INVALID_QUERY_PARAMETERS"));
+    }
+
+    @Test
     void rejectsAuthorIdCombinedWithAnotherFilter() throws Exception {
         mockMvc.perform(get("/api/posts").param("authorId", "1").param("communityId", "200"))
                 .andExpect(status().isBadRequest())

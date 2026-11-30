@@ -6,11 +6,21 @@ import { PublicProfilePage } from './PublicProfilePage'
 
 const query = vi.hoisted(() => ({
   result: {} as Record<string, unknown>,
+  /** What the posts list under the profile gets. */
+  posts: {} as Record<string, unknown>,
   keys: [] as unknown[],
+  postKeys: [] as unknown[],
 }))
 
+// One fake for every query on the page: the profile, its posts list, and who is logged in (for the vote arrows).
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: (options: { queryKey: unknown }) => {
+  keepPreviousData: undefined,
+  useMutation: () => ({}),
+  useQueryClient: () => ({}),
+  useQuery: (options: { queryKey: readonly unknown[] }) => {
+    const [kind] = options.queryKey
+    if (kind === 'me') return { data: null, isPending: false }
+    if (kind === 'posts') { query.postKeys.push(options.queryKey); return query.posts }
     query.keys.push(options.queryKey)
     return query.result
   },
@@ -24,7 +34,7 @@ function render(username = 'ana') {
   )
 }
 
-beforeEach(() => { query.result = {}; query.keys = [] })
+beforeEach(() => { query.result = {}; query.posts = { isPending: true }; query.keys = []; query.postKeys = [] })
 
 describe('PublicProfilePage', () => {
   it('shows the loaded public identity', () => {
@@ -34,9 +44,37 @@ describe('PublicProfilePage', () => {
     expect(html).toContain('u/ana')
   })
 
-  it('shows a loading state', () => {
+  it('lists the user\'s posts under the profile, or says there are none', () => {
+    query.result = { data: { username: 'ana', firstName: 'Ana', lastName: 'Jovanovic', createdAt: '2026-01-01T00:00:00Z' } }
+    query.posts = {
+      data: {
+        content: [{
+          id: 9, title: 'Release notes', content: null, authorId: 5, authorUsername: 'ana', communityId: 1,
+          communityName: 'backend', score: 2, commentCount: 0, createdAt: '2026-11-29T10:00:00Z', updatedAt: null, images: [],
+        }],
+        page: 0, size: 20, totalElements: 1, totalPages: 1,
+      },
+    }
+    const html = render()
+    expect(html).toMatch(/Posts by u\/(<!-- -->)?ana/)
+    expect(html).toContain('<ul aria-label="Posts by u/ana"')
+    expect(html).toContain('Release notes')
+
+    query.posts = { data: { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 } }
+    expect(render()).toContain('u/ana hasn&#x27;t posted yet.')
+  })
+
+  it('asks for the posts by username while the profile is still loading', () => {
     query.result = { isPending: true }
-    expect(render()).toContain('aria-label="Loading profile"')
+    const html = render('Ana')
+    expect(html).toContain('aria-label="Loading profile"')
+    expect(html).toContain('aria-label="Loading posts"')
+    expect(query.postKeys).toEqual([['posts', 'list', { communityId: undefined, authorUsername: 'Ana', page: 0, size: 20 }]])
+  })
+
+  it('shows no posts for a missing user', () => {
+    query.result = { error: new ApiError({ status: 404, title: 'Not Found' }) }
+    expect(render()).not.toContain('Posts by')
   })
 
   it('shows an unavailable message and home link for a missing user', () => {

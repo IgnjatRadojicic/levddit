@@ -22,6 +22,31 @@ output "gateway_target_group_arn" {
   value = aws_lb_target_group.gateway.arn
 }
 
+output "frontend_bucket_name" {
+  description = "Set as the repository variable FRONTEND_BUCKET for the frontend deploy job."
+  value       = aws_s3_bucket.frontend.bucket
+}
+
+output "cloudfront_distribution_id" {
+  description = "Set as the repository variable CLOUDFRONT_DISTRIBUTION_ID for the frontend deploy job."
+  value       = aws_cloudfront_distribution.app.id
+}
+
+output "cloudfront_domain_name" {
+  description = "The distribution's https origin; point a custom domain's DNS here."
+  value       = aws_cloudfront_distribution.app.domain_name
+}
+
+output "site_url" {
+  description = "The https origin users open (APP_PUBLIC_URL): the custom domain or the CloudFront domain."
+  value       = local.public_url
+}
+
+output "github_frontend_deploy_role_arn" {
+  description = "Set as the repository variable AWS_FRONTEND_DEPLOY_ROLE_ARN for the frontend deploy job."
+  value       = aws_iam_role.github_frontend_deploy.arn
+}
+
 output "ecs_execution_role_arn" {
   value = aws_iam_role.ecs_execution.arn
 }
