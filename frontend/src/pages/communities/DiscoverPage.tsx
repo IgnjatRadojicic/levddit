@@ -15,6 +15,8 @@ const POSTS_PAGE_SIZE = 5
 const COMMUNITIES_PAGE_SIZE = 10
 const POSTS_PAGE = 'postsPage'
 const COMMUNITIES_PAGE = 'communitiesPage'
+/** View, sort and page changes stay where the reader is: the router would otherwise jump to the top on each. */
+const KEEP_SCROLL = { preventScrollReset: true }
 const SORT_OPTIONS: readonly SelectOption<'new' | 'top'>[] = [
   { value: 'new', label: 'Newest' },
   { value: 'top', label: 'Most members' },
@@ -56,7 +58,7 @@ export function DiscoverPage() {
       if (next === 0) params.delete(POSTS_PAGE)
       else params.set(POSTS_PAGE, String(next))
       return params
-    })
+    }, KEEP_SCROLL)
   }, [setSearchParams])
   const setCommunitiesPage = useCallback((next: number) => {
     setSearchParams(prev => {
@@ -64,7 +66,7 @@ export function DiscoverPage() {
       if (next === 0) params.delete(COMMUNITIES_PAGE)
       else params.set(COMMUNITIES_PAGE, String(next))
       return params
-    })
+    }, KEEP_SCROLL)
   }, [setSearchParams])
 
   function clearQuery() {
@@ -74,7 +76,7 @@ export function DiscoverPage() {
       params.delete(POSTS_PAGE)
       params.delete(COMMUNITIES_PAGE)
       return params
-    })
+    }, KEEP_SCROLL)
   }
 
   function changeView(next: View) {
@@ -83,7 +85,7 @@ export function DiscoverPage() {
       if (next === 'all') params.delete('view')
       else params.set('view', next)
       return params
-    })
+    }, KEEP_SCROLL)
   }
 
   function changeSort(next: 'new' | 'top') {
@@ -93,7 +95,7 @@ export function DiscoverPage() {
       else params.set('sort', next)
       params.delete(COMMUNITIES_PAGE)
       return params
-    })
+    }, KEEP_SCROLL)
   }
 
   const searchFilters: CommunityListParams = {
