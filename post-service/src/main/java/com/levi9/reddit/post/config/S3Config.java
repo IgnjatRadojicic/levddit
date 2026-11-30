@@ -20,12 +20,14 @@ class S3Config {
 	S3Client s3Client(S3Properties props) {
 		var builder = S3Client.builder().region(Region.of(props.region()));
 		if (props.endpoint() != null) {
-			builder.endpointOverride(props.endpoint())
-					.forcePathStyle(true)
-					.credentialsProvider(StaticCredentialsProvider.create(
-							AwsBasicCredentials.create("test", "test")));
-			// TODO: Move the credentials to an application profile (URL, bucket name...)
+			// Moto serves buckets as /bucket, not as bucket.host
+			builder.endpointOverride(props.endpoint()).forcePathStyle(true);
 		}
+		if (props.accessKey() != null) {
+			builder.credentialsProvider(StaticCredentialsProvider.create(
+					AwsBasicCredentials.create(props.accessKey(), props.secretKey())));
+		}
+		// Without keys the SDK finds its own credentials: the task role on ECS.
 		return builder.build();
 	}
 

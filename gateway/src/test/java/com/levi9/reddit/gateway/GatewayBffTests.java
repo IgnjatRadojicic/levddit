@@ -55,6 +55,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Date;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -63,6 +64,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
@@ -121,6 +123,7 @@ class GatewayBffTests {
     void forgetRequests() {
         BACKEND.authorizationByPath.clear();
         BACKEND.cookieByPath.clear();
+        BACKEND.revocations.clear();
     }
 
     // --- Logging in ---
@@ -137,6 +140,20 @@ class GatewayBffTests {
                 .contains("scope=openid%20profile")
                 .contains("redirect_uri=http://localhost:3000/login/oauth2/code/levddit")
                 .contains("code_challenge_method=S256");
+    }
+
+    @Test
+    void aSessionLivesSevenDaysIdleAndItsCookieSurvivesTheBrowserForThirtyDays() throws Exception {
+        // Starting a login is the first request that creates a session (it keeps the authorization request).
+        Cookie cookie = mvc.perform(get("/oauth2/authorization/levddit"))
+                .andReturn().getResponse().getCookie("SESSION");
+
+        assertThat(cookie).isNotNull();
+        assertThat(cookie.getMaxAge()).isEqualTo((int) Duration.ofDays(30).toSeconds());
+        String id = new String(Base64.getDecoder().decode(cookie.getValue()), StandardCharsets.UTF_8);
+        Session stored = (Session) sessions.findById(id);
+        assertThat(stored).isNotNull();
+        assertThat(stored.getMaxInactiveInterval()).isEqualTo(Duration.ofDays(7));
     }
 
     @Test
@@ -168,7 +185,7 @@ class GatewayBffTests {
     @Test
     void missingAndExpiredSessionCookiesReturnAnonymousMe() throws Exception {
         Session expired = storedSessionWithCurrentToken("USER");
-        expired.setLastAccessedTime(Instant.now().minusSeconds(3600));
+        expired.setLastAccessedTime(Instant.now().minus(expired.getMaxInactiveInterval()).minusSeconds(60));
         save(expired);
         for (Cookie cookie : List.of(new Cookie("SESSION", "bm90LWEtc2Vzc2lvbg=="), sessionCookie(expired))) {
             mvc.perform(get("/api/me").cookie(cookie))
@@ -263,7 +280,7 @@ class GatewayBffTests {
         mvc.perform(get("/api/admin/users").cookie(new Cookie("SESSION", "bm90LWEtc2Vzc2lvbg==")))
                 .andExpect(status().isNotFound());
         Session expired = storedSessionWithCurrentToken("ADMIN");
-        expired.setLastAccessedTime(Instant.now().minusSeconds(3600));
+        expired.setLastAccessedTime(Instant.now().minus(expired.getMaxInactiveInterval()).minusSeconds(60));
         save(expired);
         mvc.perform(get("/api/admin/users").cookie(sessionCookie(expired))).andExpect(status().isNotFound());
         for (Session session : List.of(storedSessionWithTokens("revoked-refresh"), storedSession(null))) {
@@ -496,6 +513,32 @@ class GatewayBffTests {
                 .andExpect(jsonPath("$.redirectUrl").value(org.hamcrest.Matchers.allOf(
                         org.hamcrest.Matchers.startsWith(PUBLIC_URL + "/connect/logout?id_token_hint="),
                         org.hamcrest.Matchers.containsString("post_logout_redirect_uri=http://localhost:3000/"))));
+        assertThat(BACKEND.revocations).isEmpty(); // this login has no refresh token
+    }
+
+    @Test
+    void logoutRevokesTheSessionsRefreshTokenAtAuthService() throws Exception {
+        Session session = storedSessionWithTokens("good-refresh");
+
+        mvc.perform(post("/logout").cookie(sessionCookie(session)).with(csrfLikeTheBrowser()))
+                .andExpect(status().isOk());
+
+        String credentials = Base64.getEncoder().encodeToString(
+                ("levddit-gateway:" + levddit().getClientSecret()).getBytes(StandardCharsets.UTF_8));
+        assertThat(BACKEND.revocations)
+                .containsExactly("Basic " + credentials + " token=good-refresh&token_type_hint=refresh_token");
+        assertThat(sessions.findById(session.getId())).isNull();
+    }
+
+    @Test
+    void logoutStillSucceedsWhenAuthServiceCannotRevoke() throws Exception {
+        Session session = storedSessionWithTokens("auth-unreachable");
+
+        mvc.perform(post("/logout").cookie(sessionCookie(session)).with(csrfLikeTheBrowser()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.redirectUrl").value(startsWith(PUBLIC_URL + "/connect/logout?")));
+
+        assertThat(sessions.findById(session.getId())).isNull();
     }
 
     @Test
@@ -599,10 +642,11 @@ class GatewayBffTests {
      * except the token endpoint. It refreshes {@code good-refresh}, drops the connection for
      * {@code auth-unreachable} (a restart or network failure), answers 500 for {@code auth-error}, and refuses
      * anything else with {@code invalid_grant}. It also sets a login cookie on {@code /api/auth/csrf}, as
-     * auth-service does.
+     * auth-service does. Revocations are recorded as the Authorization header and the form; {@code auth-unreachable}
+     * drops the connection there too.
      */
     private record Backend(HttpServer server, Map<String, String> authorizationByPath,
-                           Map<String, String> cookieByPath) {
+                           Map<String, String> cookieByPath, List<String> revocations) {
         private static final RSAKey KEY = key();
         private static final String ADMIN_TOKEN = jwt("ADMIN", "42", PUBLIC_URL, 900);
         private static final String USER_TOKEN = jwt("USER", "42", PUBLIC_URL, 900);
@@ -636,7 +680,8 @@ class GatewayBffTests {
         static Backend start() {
             try {
                 HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
-                Backend backend = new Backend(server, new ConcurrentHashMap<>(), new ConcurrentHashMap<>());
+                Backend backend = new Backend(server, new ConcurrentHashMap<>(), new ConcurrentHashMap<>(),
+                        new CopyOnWriteArrayList<>());
                 server.createContext("/", backend::handle);
                 server.start();
                 return backend;
@@ -657,6 +702,16 @@ class GatewayBffTests {
             String path = exchange.getRequestURI().getPath();
             if (path.equals("/oauth2/jwks")) {
                 respond(exchange, 200, new JWKSet(KEY.toPublicJWK()).toString());
+                return;
+            }
+            if (path.equals("/oauth2/revoke")) {
+                String form = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                if (form.contains("token=auth-unreachable")) {
+                    exchange.close(); // no answer at all
+                    return;
+                }
+                revocations.add(exchange.getRequestHeaders().getFirst(HttpHeaders.AUTHORIZATION) + " " + form);
+                respond(exchange, 200, "");
                 return;
             }
             if (path.equals("/oauth2/token")) {
