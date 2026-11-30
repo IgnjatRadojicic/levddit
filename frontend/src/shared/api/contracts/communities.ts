@@ -14,6 +14,7 @@ export interface CommunityResponse {
 /** `GET /api/communities/{name}`: `CommunityDetailDTO.java`. Its `id` is what lists and creates posts. */
 export interface CommunityDetailResponse {
   id: number
+  creatorId: number
   name: string
   description: string | null
   memberCount: number

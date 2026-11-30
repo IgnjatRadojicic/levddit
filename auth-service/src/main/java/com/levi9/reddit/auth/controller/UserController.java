@@ -5,6 +5,7 @@ import com.levi9.reddit.auth.dto.DeleteUserDTO;
 import com.levi9.reddit.auth.dto.UpdateUserDTO;
 import com.levi9.reddit.auth.dto.UserProfileDTO;
 import com.levi9.reddit.auth.dto.PublicUserProfileDTO;
+import com.levi9.reddit.auth.dto.UserNameDTO;
 import com.levi9.reddit.auth.exception.ErrorType;
 import com.levi9.reddit.auth.exception.UnauthorizedException;
 import com.levi9.reddit.auth.service.UserService;
@@ -37,6 +38,11 @@ public class UserController {
     @GetMapping("/public/{username}")
     public PublicUserProfileDTO getPublicProfile(@PathVariable String username) {
         return userService.getPublicProfile(username);
+    }
+
+    @GetMapping("/public/id/{id}")
+    public UserNameDTO getPublicProfileById(@PathVariable Long id) {
+        return userService.getPublicProfileById(id);
     }
 
     @PatchMapping("/me")

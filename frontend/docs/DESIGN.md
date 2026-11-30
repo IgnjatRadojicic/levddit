@@ -110,3 +110,7 @@ Recorded from what is built: the feed card, the post page, creating and editing 
 
 - Open: on the post page, Remove and its Remove post confirmation still use the neutral and solid action styles, not
   `danger-outline` and `danger` from Destructive actions. The admin posts page already follows that section.
+
+## Community creator (2026-11-30)
+
+- The community header shows “Created by u/username” below the member count, linking to the public profile. A small skeleton holds the creator line while the separate lookup loads; deleted and unavailable identities have text fallbacks.
