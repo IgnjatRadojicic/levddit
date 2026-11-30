@@ -96,6 +96,37 @@ class CommunityControllerTest {
     }
 
     @Test
+    void myCommunities_usesJwtSubjectAndReturnsOnlyNameAndMemberCount() throws Exception {
+        given(membershipService.findMyCommunities(42L, 1, 10)).willReturn(
+                new PageDTO<>(List.of(new CommunityDTO("backend", 7)), 1, 10, 11, 2));
+
+        mockMvc.perform(get("/api/communities/members/me")
+                        .param("page", "1").param("size", "10")
+                        .with(jwt().jwt(j -> j.subject("42"))))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.content[0].name").value("backend"))
+                .andExpect(jsonPath("$.content[0].memberCount").value(7))
+                .andExpect(jsonPath("$.content[0].id").doesNotExist())
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(10))
+                .andExpect(jsonPath("$.totalElements").value(11))
+                .andExpect(jsonPath("$.totalPages").value(2));
+
+        verify(membershipService).findMyCommunities(42L, 1, 10);
+    }
+
+    @Test
+    void myCommunities_withTooLargePageSize_returnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/communities/members/me")
+                        .param("size", "1000")
+                        .with(jwt().jwt(j -> j.subject("42"))))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(membershipService);
+    }
+
+    @Test
     void findCommunities_passesNameAndSort() throws Exception {
         given(communityService.findCommunities(CommunitySort.TOP, "back", 0, 20))
                 .willReturn(new PageDTO<>(List.of(), 0, 20, 0, 0));
