@@ -2,13 +2,15 @@ locals {
   # Prefix for resource names. The apply role may only manage IAM resources named levddit-*.
   name = var.project
   owners = {
-    alb      = "r.trajkovski-int@levi9.com"
-    ecs_iam  = "a.dejanovic-int@levi9.com"
-    media    = "a.dejanovic-int@levi9.com"
-    ecs      = "i.radojicic-int@levi9.com"
-    schedule = "i.radojicic-int@levi9.com"
-    rds      = "ma.ivanovic-int@levi9.com"
-    # The first admin account's secret and auth-service's permission to read it.
+
+    # network, rds, ecr, ecs... added as each part lands
+    alb             = "r.trajkovski-int@levi9.com"
+    ecs_iam         = "a.dejanovic-int@levi9.com"
+    media           = "a.dejanovic-int@levi9.com"
+    ecs             = "i.radojicic-int@levi9.com"
+    schedule        = "i.radojicic-int@levi9.com"
+    rds             = "ma.ivanovic-int@levi9.com"
+    cloudfront      = "ma.ivanovic-int@levi9.com"
     bootstrap_admin = "i.radojicic-int@levi9.com"
     # Other resource owners are added as each part lands.
   }
