@@ -6,6 +6,7 @@ public record CommunityDetailDTO(
         Long id,
         String name,
         String description,
+        Long creatorId,
         int memberCount,
         Instant createdAt) {
 }

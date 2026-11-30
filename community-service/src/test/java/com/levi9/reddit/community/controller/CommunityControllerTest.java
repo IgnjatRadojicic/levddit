@@ -236,14 +236,14 @@ class CommunityControllerTest {
     @Test
     void getCommunity_returnsEveryDetail() throws Exception {
         given(communityService.getCommunity("backend")).willReturn(new CommunityDetailDTO(
-                1L, "backend", "Backend discussion", 7, CREATED));
+                1L, "backend", "Backend discussion", 42L, 7, CREATED));
 
         mockMvc.perform(get("/api/communities/{name}", "backend"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.name").value("backend"))
                 .andExpect(jsonPath("$.description").value("Backend discussion"))
-                .andExpect(jsonPath("$.creatorId").doesNotExist())
+                .andExpect(jsonPath("$.creatorId").value(42))
                 .andExpect(jsonPath("$.memberCount").value(7))
                 .andExpect(jsonPath("$.createdAt").exists())
                 .andExpect(jsonPath("$.posts").doesNotExist());
@@ -305,7 +305,7 @@ class CommunityControllerTest {
     @Test
     void create_returnsCreatedCommunity() throws Exception {
         given(communityService.create("backend", "Backend discussion", 1L))
-                .willReturn(new CommunityDetailDTO(1L, "backend", "Backend discussion", 0, CREATED));
+                .willReturn(new CommunityDetailDTO(1L, "backend", "Backend discussion", 1L, 0, CREATED));
 
         mockMvc.perform(post("/api/communities")
                         .with(admin())

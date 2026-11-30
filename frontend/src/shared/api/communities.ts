@@ -7,6 +7,7 @@ import {
   type UpdateCommunityRequest,
 } from './contracts/communities'
 import { http } from './http'
+/* community-service, /api/communities/**. All operations use the real API. */
 
 /**
  * `GET /api/communities?sort=&name=&inactive=&page=&size=`: active communities, newest first by

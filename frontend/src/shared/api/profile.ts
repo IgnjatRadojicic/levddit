@@ -14,6 +14,11 @@ export function getPublicUserProfile(username: string): Promise<PublicUserProfil
   return http<PublicUserProfile>(`/api/users/public/${encodeURIComponent(username)}`)
 }
 
+/** Look up a username by its stable user ID; deleted or missing users return 404. */
+export function getPublicUserProfileById(id: number): Promise<{ username: string }> {
+  return http<{ username: string }>(`/api/users/public/id/${id}`)
+}
+
 /** Karma from post-service. An unknown username gets 0, not 404: post-service doesn't know which users exist. */
 export function getUserKarma(username: string): Promise<KarmaResponse> {
   return http<KarmaResponse>(`/api/karma/${encodeURIComponent(username)}`)
