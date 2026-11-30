@@ -11,7 +11,6 @@ import com.levi9.reddit.post.repository.CommentRepository;
 import com.levi9.reddit.post.repository.CommentVoteRepository;
 import com.levi9.reddit.post.repository.PostRepository;
 import com.levi9.reddit.post.repository.PostVoteRepository;
-import com.levi9.reddit.post.service.PostImageService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -31,9 +30,6 @@ class PostServiceApplicationTests {
     private PostRepository postRepository;
 
     @Autowired
-    private PostImageService postImageService;
-
-    @Autowired
     private PostVoteRepository postVoteRepository;
 
     @Autowired
@@ -50,7 +46,7 @@ class PostServiceApplicationTests {
     void persistsAndReloadsServiceModels() {
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
         Post post = postRepository.save(new Post("Original title", 42L, "reader", 7L, "java"));
-        postImageService.addImage(post.getId(), "posts/example.png");
+        post.addImage("posts/example.png");
         PostVoteId postVoteId = new PostVoteId(post.getId(), 43L);
         postVoteRepository.save(new PostVote(postVoteId, (short) 1));
         Comment comment = commentRepository.save(new Comment(post.getId(), 43L, "writer", "A reply"));
@@ -104,8 +100,8 @@ class PostServiceApplicationTests {
         Post post = new Post("Images", 42L, "reader", 7L, "java");
         post.addImage("posts/first.png");
         postRepository.save(post);
-        postImageService.addImage(post.getId(), "posts/second.png");
-        postImageService.addImage(post.getId(), "posts/third.png");
+        post.addImage("posts/second.png");
+        post.addImage("posts/third.png");
         entityManager.flush();
         entityManager.clear();
 
@@ -114,8 +110,9 @@ class PostServiceApplicationTests {
                 .containsExactly("posts/first.png", "posts/second.png", "posts/third.png");
         assertThatIllegalStateException().isThrownBy(() -> stored.addImage("posts/fourth.png"));
 
-        Long imageId = stored.getImages().getFirst().getId();
-        assertThat(postImageService.removeImage(post.getId(), imageId)).isEqualTo("posts/first.png");
+        PostImage first = stored.getImages().getFirst();
+        Long imageId = first.getId();
+        stored.removeImage(first);
         entityManager.flush();
         entityManager.clear();
 
