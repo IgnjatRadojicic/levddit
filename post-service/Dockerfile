@@ -13,4 +13,6 @@ USER app
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 EXPOSE 8083
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# The JVM's default heap in a container is 25% of its memory (256 MB of the 1 GB task), too little for decoding
+# uploaded photos. 75% leaves the rest for metaspace, threads and native memory.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]

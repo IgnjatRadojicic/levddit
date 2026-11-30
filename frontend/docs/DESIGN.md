@@ -76,7 +76,13 @@ themselves live in `src/shared/styles/theme.css` (see the README's Styling secti
 
 - Use `danger-outline` for entry points to ban, shut down a community, or remove a post. Confirming the action uses solid `danger`.
 - The semantic danger palette is red (#b42318), white text for filled controls, and a light red hover surface. Restore/reactivate/unban actions keep the regular button styling.
-- Post-card actions place Moderate author on the left and Remove post on the right. Labels remain visible on phones with compact horizontal padding. The Review post control is removed; the whole card now opens the post (see Posts and comments).
+- Post-card actions place Moderate author on the left and Remove post on the right. Labels remain visible on phones with compact horizontal padding. The Review post control is removed; card navigation is deferred to a future change.
+
+## Account management (2026-11-30)
+
+- Change password and Delete account are separate routes under the owner's `/profile`, inside the forum frame. The profile navigation wraps on phones; public profiles have no account controls.
+- Forms reuse the password fields, strength advice, notices and card tokens from the existing UI. Actions stack on phones. The delete screen is the confirmation step: it explains retained data, requires the current password and uses the solid danger button.
+- A password change keeps this device signed in and clears the fields on success. Account deletion shows its completed state while logging out; a failed logout offers only a logout retry.
 
 ## Posts and comments (2026-11-30)
 

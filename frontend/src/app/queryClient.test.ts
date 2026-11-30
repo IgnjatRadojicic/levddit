@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { QueryObserver } from '@tanstack/react-query'
+import { MutationObserver, QueryObserver } from '@tanstack/react-query'
 import { getMe } from '@/shared/api/auth'
 import { ApiError } from '@/shared/api/errors'
 import { queryKeys } from '@/shared/api/queryKeys'
@@ -64,5 +64,19 @@ describe('a 401 while the page is open', () => {
     invalidate.mockClear()
     await client.fetchQuery({ queryKey: queryKeys.me, queryFn: fail }).catch(() => {})
     expect(invalidate).not.toHaveBeenCalled()
+  })
+
+  it('does not treat a wrong password as an ended session', async () => {
+    const client = createQueryClient()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const observer = new MutationObserver(client, {
+      mutationFn: async () => {
+        throw new ApiError({ status: 401, errorType: 'INVALID_CREDENTIALS' })
+      },
+    })
+
+    await expect(observer.mutate()).rejects.toMatchObject({ status: 401, errorType: 'INVALID_CREDENTIALS' })
+    expect(invalidate).not.toHaveBeenCalled()
+    client.clear()
   })
 })

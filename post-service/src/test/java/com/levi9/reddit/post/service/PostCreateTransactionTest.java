@@ -109,7 +109,7 @@ class PostCreateTransactionTest {
 
     @Configuration(proxyBeanMethods = false)
     @EnableTransactionManagement
-    @Import({PostCommandService.class, NewPostWriter.class})
+    @Import({PostCommandService.class, NewPostWriter.class, ImageSanitizer.class})
     static class Config {
         @Bean
         CountingTransactionManager transactionManager() {

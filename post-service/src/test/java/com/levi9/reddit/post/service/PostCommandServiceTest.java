@@ -19,6 +19,7 @@ import com.levi9.reddit.post.dto.PostDTO;
 import com.levi9.reddit.post.entity.Actor;
 import com.levi9.reddit.post.entity.CommunityPostBarrier;
 import com.levi9.reddit.post.entity.Post;
+import com.levi9.reddit.post.entity.TestImages;
 import com.levi9.reddit.post.exception.CommunityServiceUnavailableException;
 import com.levi9.reddit.post.exception.CommunityUnavailableException;
 import com.levi9.reddit.post.exception.NotCommunityMemberException;
@@ -60,7 +61,7 @@ class PostCommandServiceTest {
     private final CommunityDirectory communities = mock(CommunityDirectory.class);
     private final ImageStorage imageStorage = mock(ImageStorage.class);
     private final PostCommandService service = new PostCommandService(
-            posts, communities, new NewPostWriter(posts, barriers, imageStorage), Clock.fixed(NOW, ZoneOffset.UTC));
+            posts, communities, new NewPostWriter(posts, barriers, imageStorage), new ImageSanitizer(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void openBarrier() {
@@ -139,9 +140,12 @@ class PostCommandServiceTest {
 
     @Nested
     class CreateWithImages {
-        private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1, 2, 3};
-        private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 4, 5};
+        // Real files: images are decoded and re-encoded, so storage receives new bytes (matched by content type)
+        private static final byte[] PNG = TestImages.png(4, 3);
+        private static final byte[] JPEG = TestImages.jpeg(4, 3);
         private static final byte[] TEXT = "not an image".getBytes(StandardCharsets.US_ASCII);
+        /** Passes the cheap format check, but there is no image behind the PNG signature. */
+        private static final byte[] ONLY_MAGIC_BYTES = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1, 2, 3};
 
         private final CreatePostDTO request = new CreatePostDTO("Hello", null, COMMUNITY);
 
@@ -164,8 +168,8 @@ class PostCommandServiceTest {
             service.create(request, List.of(PNG, JPEG), AUTHOR);
 
             ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
-            verify(imageStorage).store(keys.capture(), eq(PNG), eq("image/png"));
-            verify(imageStorage).store(keys.capture(), eq(JPEG), eq("image/jpeg"));
+            verify(imageStorage).store(keys.capture(), any(), eq("image/png"));
+            verify(imageStorage).store(keys.capture(), any(), eq("image/jpeg"));
             assertThat(keys.getAllValues().get(0)).matches("posts/[0-9a-f-]{36}\\.png");
             assertThat(keys.getAllValues().get(1)).matches("posts/[0-9a-f-]{36}\\.jpg");
 
@@ -197,13 +201,13 @@ class PostCommandServiceTest {
 
         @Test
         void failedUploadHalfway_deletesWhatWasAlreadyStored() {
-            doThrow(new IllegalStateException("S3 down")).when(imageStorage).store(any(), eq(JPEG), any());
+            doThrow(new IllegalStateException("S3 down")).when(imageStorage).store(any(), any(), eq("image/jpeg"));
 
             assertThatThrownBy(() -> service.create(request, List.of(PNG, JPEG), AUTHOR))
                     .isInstanceOf(IllegalStateException.class);
             verify(posts, never()).save(any());
             ArgumentCaptor<String> firstKey = ArgumentCaptor.forClass(String.class);
-            verify(imageStorage).store(firstKey.capture(), eq(PNG), any());
+            verify(imageStorage).store(firstKey.capture(), any(), eq("image/png"));
 
             complete(TransactionSynchronization.STATUS_ROLLED_BACK);
 
@@ -241,6 +245,28 @@ class PostCommandServiceTest {
                     .isInstanceOf(NotCommunityMemberException.class);
 
             verifyNoInteractions(imageStorage);
+        }
+
+        /**
+         * Decoding is expensive, so it waits for the membership check: a file that passes the cheap checks but
+         * can't be decoded gets the outsider a 403, not a 422 that would show it was decoded.
+         */
+        @Test
+        void nonMember_isForbiddenBeforeAnyImageIsDecoded() {
+            assertThatThrownBy(() -> service.create(request, List.of(ONLY_MAGIC_BYTES), STRANGER))
+                    .isInstanceOf(NotCommunityMemberException.class);
+
+            verifyNoInteractions(imageStorage);
+        }
+
+        @Test
+        void memberWithUndecodableImage_isRejectedAndUploadsNothing() {
+            assertThatThrownBy(() -> service.create(request, List.of(PNG, ONLY_MAGIC_BYTES), AUTHOR))
+                    .isInstanceOf(UnsupportedImageTypeException.class)
+                    .hasMessageContaining("Image 2");
+
+            verifyNoInteractions(imageStorage);
+            verify(posts, never()).save(any());
         }
 
         @Test
