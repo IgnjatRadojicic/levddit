@@ -1,10 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { NavLink } from 'react-router'
 import { useCurrentUser } from '@/features/users/useCurrentUser'
-import { ChevronDown, Compass, Home, ChevronLeft, ChevronRight, X, ShieldCheck } from 'lucide-react'
-import type { UseQueryResult } from '@tanstack/react-query'
-import type { CommunityResponse } from '@/shared/api/contracts/communities'
-import { CommunityAvatar } from '@/features/communities/CommunityAvatar'
+import { Compass, Home, ChevronLeft, ChevronRight, X, ShieldCheck } from 'lucide-react'
 import { routes } from '@/shared/config/routes'
 import { cn } from '@/shared/lib/cn'
 
@@ -12,9 +9,6 @@ export interface SidebarProps {
   id: string
   /** Desktop: open beside the page, or collapsed to a rail of icons. */
   variant: 'open' | 'rail' | 'drawer'
-  /** Show "My communities" (logged in, and the backend can list them). */
-  showMyCommunities: boolean
-  communities: Pick<UseQueryResult<CommunityResponse[]>, 'data' | 'error' | 'isLoading' | 'refetch'>
   /** Desktop: collapse or expand. Drawer: close. */
   onToggle: () => void
 }
@@ -38,12 +32,10 @@ function SidebarLink({ to, icon, label, rail, end }: { to: string; icon: ReactNo
   )
 }
 
-/** The forum's sidebar: Home and the communities you joined. */
-export function Sidebar({ id, variant, showMyCommunities, communities, onToggle }: SidebarProps) {
+/** The forum's sidebar navigation. */
+export function Sidebar({ id, variant, onToggle }: SidebarProps) {
   const { user } = useCurrentUser()
   const rail = variant === 'rail'
-  const [mineOpen, setMineOpen] = useState(true)
-  const listId = `${id}-mine`
 
   return (
     <div className="relative h-full">
@@ -72,58 +64,7 @@ export function Sidebar({ id, variant, showMyCommunities, communities, onToggle 
           {user?.roles.includes('ADMIN') && <SidebarLink to={routes.admin} rail={rail} label="Admin dashboard" icon={<ShieldCheck className="size-5 flex-none" aria-hidden="true" />} />}
         </div>
 
-        {showMyCommunities && (
-          <section className="mt-3 border-t border-line px-3 pt-3" aria-labelledby={rail ? undefined : `${listId}-title`} aria-label={rail ? 'My communities' : undefined}>
-            {!rail && (
-              <h2 id={`${listId}-title`} className="text-label">
-                <button
-                  type="button"
-                  className="flex w-full cursor-pointer items-center justify-between rounded-sm px-3 py-2 font-text text-label font-semibold tracking-[0.08em] text-muted uppercase hover:text-ink"
-                  aria-expanded={mineOpen}
-                  aria-controls={listId}
-                  onClick={() => setMineOpen(o => !o)}
-                >
-                  My communities
-                  <ChevronDown className={cn('size-4 transition-transform duration-150', !mineOpen && '-rotate-90')} aria-hidden="true" />
-                </button>
-              </h2>
-            )}
-            <div id={listId} hidden={!rail && !mineOpen} className="flex flex-col gap-0.5">
-              {communities.isLoading && <CommunitySkeleton rail={rail} />}
-              {!communities.isLoading && communities.error != null && (
-                rail ? null : (
-                  <p className="px-3 py-2 text-small text-muted">
-                    Couldn't load your communities.{' '}
-                    <button type="button" className="cursor-pointer font-medium text-accent underline underline-offset-2" onClick={() => void communities.refetch()}>Try again</button>
-                  </p>
-                )
-              )}
-              {!communities.isLoading && communities.error == null && communities.data?.length === 0 && !rail && (
-                <p className="px-3 py-2 text-small text-muted">You haven't joined any communities yet.</p>
-              )}
-              {communities.data?.map(c => (
-                <SidebarLink key={c.name} to={routes.community(c.name)} rail={rail} label={`l/${c.name}`} icon={<CommunityAvatar name={c.name} />} />
-              ))}
-            </div>
-          </section>
-        )}
       </nav>
-    </div>
-  )
-}
-
-const SKELETON_WIDTHS = ['max-w-[60%]', 'max-w-[72%]', 'max-w-[84%]']
-
-/** Three grey rows while the communities load. */
-function CommunitySkeleton({ rail }: { rail: boolean }) {
-  return (
-    <div aria-hidden="true" className="flex flex-col gap-0.5">
-      {[0, 1, 2].map(i => (
-        <div key={i} className={cn('transition-[padding,gap] duration-240 ease-in-out motion-reduce:transition-none flex min-h-10 items-center gap-3 px-3', rail && 'gap-0 px-[10px]')}>
-          <span className="size-7 flex-none animate-pulse rounded-full bg-surface" />
-          {!rail && <span className={cn('h-3 flex-1 animate-pulse rounded-sm bg-surface', SKELETON_WIDTHS[i])} />}
-        </div>
-      ))}
     </div>
   )
 }
