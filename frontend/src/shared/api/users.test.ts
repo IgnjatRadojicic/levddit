@@ -1,8 +1,17 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from './errors'
 import { mockSignInAs, resetMockDb } from './mock/db'
 import { setMockLatency } from './mock/server'
 import { banUser, changePassword, deleteMe, getPublicProfile, updateMe } from './users'
+
+const fetchMock = vi.fn<typeof fetch>()
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' },
+  })
+}
 
 /** Any call that needs a login: a 401 here means the mock session is logged out. */
 const touchProfile = () => updateMe({ firstName: 'Ana' })
@@ -16,6 +25,11 @@ async function errorOf(call: Promise<unknown>): Promise<ApiError> {
 beforeEach(() => {
   setMockLatency(0)
   resetMockDb()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  fetchMock.mockReset()
 })
 
 describe('own profile', () => {
@@ -37,19 +51,47 @@ describe('own profile', () => {
     const taken = await errorOf(updateMe({ email: 'admin@example.com', currentPassword: 'password' }))
     expect([taken.status, taken.errorType]).toEqual([409, 'EMAIL_TAKEN'])
   })
+})
 
-  it('changes the password only with the current one', async () => {
-    expect((await errorOf(changePassword({ currentPassword: 'wrong', newPassword: 'next' }))).status).toBe(401)
-    await changePassword({ currentPassword: 'password', newPassword: 'next' })
-    expect((await errorOf(deleteMe({ password: 'password' }))).status).toBe(401)
+describe('real password and account requests', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('document', { cookie: 'XSRF-TOKEN=gateway-token' })
   })
 
-  it('deletes a user account and logs it out, but never an admin one', async () => {
-    await deleteMe({ password: 'password' })
-    expect((await errorOf(touchProfile())).status).toBe(401)
-    expect((await errorOf(getPublicProfile('demo_user'))).status).toBe(404)
-    mockSignInAs('admin')
-    expect((await errorOf(deleteMe({ password: 'password' }))).errorType).toBe('ACCOUNT_DELETION_FORBIDDEN')
+  it('sends the password change as JSON with the gateway CSRF token', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }))
+
+    await changePassword({ currentPassword: 'old password', newPassword: 'a new password' })
+
+    const [url, init] = fetchMock.mock.calls[0] ?? []
+    expect([url, init?.method]).toEqual(['/api/users/me/password', 'PUT'])
+    expect(JSON.parse(String(init?.body))).toEqual({ currentPassword: 'old password', newPassword: 'a new password' })
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
+    expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('gateway-token')
+  })
+
+  it('sends account deletion as JSON with the gateway CSRF token', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }))
+
+    await deleteMe({ password: 'current password' })
+
+    const [url, init] = fetchMock.mock.calls[0] ?? []
+    expect([url, init?.method]).toEqual(['/api/users/me', 'DELETE'])
+    expect(JSON.parse(String(init?.body))).toEqual({ password: 'current password' })
+    expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('gateway-token')
+  })
+
+  it('preserves backend wrong-password problem details', async () => {
+    fetchMock.mockResolvedValue(json(401, {
+      status: 401,
+      title: 'Unauthorized',
+      detail: 'Invalid password',
+      errorType: 'INVALID_CREDENTIALS',
+    }))
+
+    const error = await errorOf(changePassword({ currentPassword: 'wrong', newPassword: 'a new password' }))
+    expect([error.status, error.errorType, error.message]).toEqual([401, 'INVALID_CREDENTIALS', 'Invalid password'])
   })
 })
 

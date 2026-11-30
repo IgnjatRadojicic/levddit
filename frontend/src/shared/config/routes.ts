@@ -39,6 +39,8 @@ export const routes = {
   community: (name: string) => `/l/${encodeURIComponent(name)}`,
   /** The logged-in user's own profile. */
   profile: '/profile',
+  changePassword: '/profile/change-password',
+  deleteAccount: '/profile/delete-account',
   /** A user's public profile. */
   user: (username: string) => `/u/${encodeURIComponent(username)}`,
   /** A new post in a community: `/l/frontend/submit`. */
