@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -45,4 +46,17 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     // Same ranking, limited to posts created at or after `since`.
     List<Post> findTop10ByCreatedAtGreaterThanEqualAndRemovedAtIsNullOrderByScoreDescIdDesc(Instant since);
+
+    /**
+     * Bulk soft removal when community-service shuts a community down. Both columns are written together so the
+     * {@code ck_posts_removed} constraint stays true, and rows already removed keep their original removal.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Post p set p.removedAt = :at, p.removedBy = :actorId
+            where p.communityId = :communityId and p.removedAt is null
+            """)
+    int removeAllInCommunity(@Param("communityId") long communityId,
+                             @Param("at") Instant at,
+                             @Param("actorId") long actorId);
 }

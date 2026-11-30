@@ -6,8 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.levi9.reddit.community.client.PostServiceClient;
 import com.levi9.reddit.community.dto.CommunityDTO;
 import com.levi9.reddit.community.dto.CommunityDetailDTO;
 import com.levi9.reddit.community.dto.CommunitySort;
@@ -30,12 +32,16 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class CommunityServiceTest {
 
     @Mock
     private CommunityRepository communities;
+
+    @Mock
+    private PostServiceClient postServiceClient;
 
     @InjectMocks
     private CommunityService service;
@@ -260,15 +266,25 @@ class CommunityServiceTest {
     }
 
     @Test
-    void deactivateAndReactivate_toggleTheActiveFlag() {
+    void deactivate_removesPostsThenShutsDownPermanently() {
         Community community = new Community("backend", 1L);
+        ReflectionTestUtils.setField(community, "id", 7L);
         when(communities.findByName("backend")).thenReturn(Optional.of(community));
 
-        service.deactivate("backend");
-        assertThat(community.isActive()).isFalse();
+        service.deactivate("backend", 42L);
 
-        service.reactivate("backend");
-        assertThat(community.isActive()).isTrue();
+        assertThat(community.isActive()).isFalse();
+        verify(postServiceClient).removePosts(7L, 42L);
+    }
+
+    @Test
+    void deactivate_missingCommunity_doesNotCallPostService() {
+        when(communities.findByName("missing")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.deactivate("missing", 42L))
+                .isInstanceOf(CommunityNotFoundException.class)
+                .hasMessage("Community not found: missing");
+        verifyNoInteractions(postServiceClient);
     }
 
     @Test
@@ -278,10 +294,6 @@ class CommunityServiceTest {
         assertThatThrownBy(() -> service.updateDescription("missing", "text"))
                 .isInstanceOf(CommunityNotFoundException.class)
                 .hasMessage("Community not found: missing");
-        assertThatThrownBy(() -> service.deactivate("missing"))
-                .isInstanceOf(CommunityNotFoundException.class);
-        assertThatThrownBy(() -> service.reactivate("missing"))
-                .isInstanceOf(CommunityNotFoundException.class);
     }
 
     private static <T> Page<T> page(T item) {

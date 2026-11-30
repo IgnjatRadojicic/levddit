@@ -5,6 +5,8 @@ import com.levi9.reddit.post.dto.PostDTO;
 import com.levi9.reddit.post.entity.Actor;
 import com.levi9.reddit.post.entity.ImageUpload;
 import com.levi9.reddit.post.entity.Post;
+import com.levi9.reddit.post.exception.CommunityUnavailableException;
+import com.levi9.reddit.post.repository.CommunityPostBarrierRepository;
 import com.levi9.reddit.post.repository.PostRepository;
 import com.levi9.reddit.post.storage.ImageStorage;
 import java.util.ArrayList;
@@ -18,9 +20,9 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * The transactional half of creating a post: upload the images and save the post. Everything that can reject the
- * request is checked before this runs ({@link PostCommandService#create}), outside any transaction, so no database
- * connection is held while waiting on community-service.
+ * The transactional half of creating a post: check the shutdown barrier, upload the images and save the post.
+ * The community-service checks still run before this ({@link PostCommandService#create}), outside any transaction,
+ * so no database connection is held while waiting on community-service.
  *
  * <p>A separate bean on purpose: a call from {@link PostCommandService} into its own {@code @Transactional} method
  * would bypass Spring's proxy, and no transaction would start.
@@ -30,6 +32,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @RequiredArgsConstructor
 class NewPostWriter {
     private final PostRepository posts;
+    private final CommunityPostBarrierRepository barriers;
     private final ImageStorage imageStorage;
 
     /**
@@ -40,6 +43,16 @@ class NewPostWriter {
      */
     @Transactional
     public PostDTO write(CreatePostDTO request, String communityName, List<ImageUpload> uploads, Actor actor) {
+        // Shutdown locks this same row while it closes the community and removes its posts. A create that got
+        // past the HTTP checks before the shutdown must not insert after it: the lock makes one of them wait,
+        // and the row read below then either sees an open barrier (create first) or a closed one (shutdown first).
+        barriers.lock(request.communityId());
+        if (barriers.findById(request.communityId())
+                .orElseThrow(() -> new CommunityUnavailableException(request.communityId()))
+                .isClosed()) {
+            throw new CommunityUnavailableException(request.communityId());
+        }
+
         // The author always comes from the caller, never from the request.
         Post post = new Post(request.title(), request.content(), actor.id(), actor.username(),
                 request.communityId(), communityName);

@@ -51,12 +51,9 @@ public class Community {
         this.description = description;
     }
 
+    /** Permanent, logical deletion: the row stays, but the community never becomes active again. */
     public void deactivate() {
         this.active = false;
-    }
-
-    public void reactivate() {
-        this.active = true;
     }
 
     public void updateMemberCount(int count) {

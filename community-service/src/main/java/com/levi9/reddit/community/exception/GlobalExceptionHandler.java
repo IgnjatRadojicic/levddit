@@ -25,6 +25,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(DomainException.class)
     ProblemDetail handleDomain(DomainException ex) {
+        if (ex instanceof ServiceUnavailableException) {
+            // The client only learns "try again"; which dependency failed and why stays in the log.
+            log.warn("Dependency unavailable: {}", ex.getErrorType(), ex.getCause());
+        }
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(statusOf(ex), ex.getMessage());
         problem.setProperty("errorType", ex.getErrorType().name());
         return problem;
@@ -84,6 +88,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return switch (ex) {
             case NotFoundException _ -> HttpStatus.NOT_FOUND;
             case ConflictException _ -> HttpStatus.CONFLICT;
+            case ServiceUnavailableException _ -> HttpStatus.SERVICE_UNAVAILABLE;
         };
     }
 

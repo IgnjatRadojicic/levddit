@@ -119,7 +119,7 @@ class CommunityAdminSecurityTest {
     }
 
     @Test
-    void patchDeleteAndReactivate_asUser_areForbidden() throws Exception {
+    void patchAndDelete_asUser_areForbidden() throws Exception {
         mockMvc.perform(patch("/api/communities/backend")
                         .with(regularUser())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -129,9 +129,6 @@ class CommunityAdminSecurityTest {
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(delete("/api/communities/backend").with(regularUser()))
-                .andExpect(status().isForbidden());
-
-        mockMvc.perform(post("/api/communities/backend/reactivate").with(regularUser()))
                 .andExpect(status().isForbidden());
     }
 

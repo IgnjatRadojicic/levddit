@@ -28,7 +28,7 @@ export function AdminDashboardPage() {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <CommunityStat title="Active communities" value={active.isError ? undefined : active.data?.totalElements} loading={active.isPending} description="Open for conversations and new members." href={`${routes.adminCommunities}?status=active`} />
-        <CommunityStat title="Inactive communities" value={inactive.isError ? undefined : inactive.data?.totalElements} loading={inactive.isPending} description="Shut down and hidden from the public directory." href={`${routes.adminCommunities}?status=inactive`} />
+        <CommunityStat title="Inactive communities" value={inactive.isError ? undefined : inactive.data?.totalElements} loading={inactive.isPending} description="Permanently shut down; their posts are gone from every feed." href={`${routes.adminCommunities}?status=inactive`} />
       </div>
 
       <section aria-labelledby="top-communities-title" className="overflow-hidden rounded-lg border border-line bg-bg">
