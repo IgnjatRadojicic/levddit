@@ -18,6 +18,7 @@
 		<jacoco.version>0.8.16</jacoco.version>
 		<spring-cloud-aws.version>4.1.1</spring-cloud-aws.version>
 		<awssdk.version>2.59.1</awssdk.version>
+		<metadata-extractor.version>2.19.0</metadata-extractor.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -78,6 +79,12 @@
 		<dependency>
 			<groupId>software.amazon.awssdk</groupId>
 			<artifactId>s3</artifactId>
+		</dependency>
+		<!-- Reads the EXIF orientation of uploaded photos, so they can be turned upright before the metadata is dropped. -->
+		<dependency>
+			<groupId>com.drewnoakes</groupId>
+			<artifactId>metadata-extractor</artifactId>
+			<version>${metadata-extractor.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.postgresql</groupId>
