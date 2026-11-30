@@ -56,6 +56,8 @@ export interface PostListParams extends PageParams {
   q?: string
   /** Only this author's posts; a standalone filter (400 when combined with communityId or q). */
   authorId?: number
+  /** Only this author's posts, any case; a standalone filter like authorId. A profile page knows the name from its address. */
+  authorUsername?: string
 }
 
 /** `GET /api/posts/top?period=`: the top 10 by score. WEEK: only posts created in the last 7 days. */

@@ -3,15 +3,16 @@
 # What each service requires is listed in docs/production-changes.md.
 
 locals {
-  # Until CloudFront exists, var.public_url is a placeholder: services start, but login fails (token issuer mismatch).
-  # When CloudFront lands this becomes "https://${aws_cloudfront_distribution.this.domain_name}".
-  public_url = var.public_url
+  # The browser-facing origin: the custom domain when one is configured, otherwise the CloudFront domain.
+  # This is also the JWT issuer and the base of the OAuth redirect URI.
+  public_url = "https://${coalesce(var.custom_domain, aws_cloudfront_distribution.app.domain_name)}"
 
   # auth-service's public signing key, through its Service Connect name (same URL as docker-compose).
   jwks_uri = "http://auth-service:8081/oauth2/jwks"
 
   # The gateway trusts X-Forwarded-For only from these addresses (docs/production-changes.md, "Trusted proxies").
   # The ALB sits in the default VPC (172.31.0.0/16, checked in network.tf), and only the ALB can reach the gateway.
+  # CloudFrontViewerAddressFilter uses the same list to decide whether CloudFront-Viewer-Address may be trusted.
   trusted_proxies = "172\\.31\\..*"
 
   # Settings every service needs. No SPRING_PROFILES_ACTIVE on purpose: production runs without "dev".
@@ -52,7 +53,8 @@ locals {
       ])
     })
     community-service = merge(local.common_env, {
-      AUTH_JWKS_URI = local.jwks_uri
+      AUTH_JWKS_URI    = local.jwks_uri
+      POST_SERVICE_URL = "http://post-service:8083"
     })
     post-service = merge(local.common_env, {
       AUTH_JWKS_URI = local.jwks_uri

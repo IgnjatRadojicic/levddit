@@ -55,14 +55,25 @@ variable "image_tag" {
   }
 }
 
-variable "public_url" {
+variable "custom_domain" {
   type        = string
-  description = "APP_PUBLIC_URL for every service: the https origin the browser sees. A placeholder until CloudFront exists; then it becomes the CloudFront domain."
-  default     = "https://levddit.invalid"
+  description = "Optional custom domain served by CloudFront, e.g. forum.example.com. Requires acm_certificate_arn. Null uses the CloudFront domain."
+  default     = null
 
   validation {
-    condition     = can(regex("^https://[^/]+$", var.public_url))
-    error_message = "public_url must be an https:// origin with no path and no trailing slash."
+    condition     = var.custom_domain == null || can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$", var.custom_domain))
+    error_message = "custom_domain must be a lowercase DNS name such as forum.example.com, without a scheme or path."
+  }
+}
+
+variable "acm_certificate_arn" {
+  type        = string
+  description = "ARN of the ACM certificate that covers custom_domain. CloudFront only accepts certificates from us-east-1."
+  default     = null
+
+  validation {
+    condition     = var.acm_certificate_arn == null || can(regex("^arn:aws:acm:us-east-1:[0-9]{12}:certificate/.+$", var.acm_certificate_arn))
+    error_message = "acm_certificate_arn must be an ACM certificate ARN in us-east-1."
   }
 }
 

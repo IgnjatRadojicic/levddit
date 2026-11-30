@@ -17,6 +17,7 @@ import com.levi9.reddit.post.dto.CreatePostDTO;
 import com.levi9.reddit.post.dto.EditPostDTO;
 import com.levi9.reddit.post.dto.PostDTO;
 import com.levi9.reddit.post.entity.Actor;
+import com.levi9.reddit.post.entity.CommunityPostBarrier;
 import com.levi9.reddit.post.entity.Post;
 import com.levi9.reddit.post.entity.TestImages;
 import com.levi9.reddit.post.exception.CommunityServiceUnavailableException;
@@ -27,6 +28,7 @@ import com.levi9.reddit.post.exception.PostNotFoundException;
 import com.levi9.reddit.post.exception.PostRemovalForbiddenException;
 import com.levi9.reddit.post.exception.TooManyImagesException;
 import com.levi9.reddit.post.exception.UnsupportedImageTypeException;
+import com.levi9.reddit.post.repository.CommunityPostBarrierRepository;
 import com.levi9.reddit.post.repository.PostRepository;
 import com.levi9.reddit.post.storage.ImageStorage;
 import java.net.ConnectException;
@@ -55,11 +57,16 @@ class PostCommandServiceTest {
     private static final Actor ADMIN = new Actor(8, "boss", true);
 
     private final PostRepository posts = mock(PostRepository.class);
+    private final CommunityPostBarrierRepository barriers = mock(CommunityPostBarrierRepository.class);
     private final CommunityDirectory communities = mock(CommunityDirectory.class);
     private final ImageStorage imageStorage = mock(ImageStorage.class);
     private final PostCommandService service = new PostCommandService(
-            posts, communities, new NewPostWriter(posts, imageStorage), new ImageSanitizer(),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            posts, communities, new NewPostWriter(posts, barriers, imageStorage), new ImageSanitizer(), Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @BeforeEach
+    void openBarrier() {
+        when(barriers.findById(COMMUNITY)).thenReturn(Optional.of(new CommunityPostBarrier(COMMUNITY)));
+    }
 
     @Nested
     class Create {
@@ -109,6 +116,18 @@ class PostCommandServiceTest {
             assertThatThrownBy(() -> service.create(request, List.of(), AUTHOR))
                     .isInstanceOf(CommunityUnavailableException.class);
             verify(posts, never()).save(any());
+        }
+
+        @Test
+        void closedBarrier_isUnprocessableAndSavesNothing() {
+            CommunityPostBarrier closed = new CommunityPostBarrier(COMMUNITY);
+            closed.close(1L, Instant.parse("2026-11-30T10:00:00Z"));
+            when(barriers.findById(COMMUNITY)).thenReturn(Optional.of(closed));
+
+            assertThatThrownBy(() -> service.create(request, List.of(), AUTHOR))
+                    .isInstanceOf(CommunityUnavailableException.class);
+            verify(posts, never()).save(any());
+            verifyNoInteractions(imageStorage);
         }
 
         @Test

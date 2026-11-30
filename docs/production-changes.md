@@ -111,9 +111,10 @@ picking up RDS password rotations.
 - The browser only ever talks to `APP_PUBLIC_URL`. Locally that's the frontend's nginx (`frontend/nginx.conf`) or
   the Vite dev server, which forward `/api/`, `/oauth2/`, `/login/oauth2/`, `/logout`, `/connect/` and
   `/.well-known/` to the gateway and serve React for everything else.
-- **AWS (Fargate behind an ALB):** the load balancer does this instead, with a listener rule sending those paths to
-  the gateway's target group. If React is served from S3, CloudFront is the front door: those paths go to the ALB,
-  everything else to S3. nginx's proxying is never used there. Swagger's paths stay out: it is off in production.
+- **AWS:** CloudFront is the front door and routes by path: the paths above go to the ALB, everything else to the
+  private S3 bucket. The ALB does not route by path; its listener forwards only requests carrying the secret
+  `X-Origin-Verify` header to the gateway's target group (everything else gets 403). nginx's proxying is never used
+  there. Swagger's paths stay out: it is off in production.
 
 ### Trusted proxies
 - **Base config:** `trusted-proxies` trusts only loopback. **Local:** the dev profile also trusts Docker's private
@@ -123,10 +124,33 @@ picking up RDS password rotations.
   every user would share one login rate limit. Set `SPRING_CLOUD_GATEWAY_SERVER_WEBMVC_TRUSTEDPROXIES` to the VPC's
   CIDR (for example `10\.0\..*`). That is safe because the gateway's security group only lets the ALB in. The ALB
   appends the client's address to `X-Forwarded-For` itself.
-- **With CloudFront in front of the ALB:** the ALB sees CloudFront's address, not the user's. Take the client
-  address from `CloudFront-Viewer-Address` or trust CloudFront's ranges, or users behind one edge share a rate limit.
+- **With CloudFront in front of the ALB:** the ALB sees CloudFront's address, not the user's. CloudFront adds
+  `CloudFront-Viewer-Address` (the API behavior's `AllViewerExceptHostHeader` policy forwards it). The gateway's
+  `CloudFrontViewerAddressFilter` trusts that header only when the immediate peer is one of the `trusted-proxies`
+  addresses (the ALB in AWS), substitutes the viewer's IP for the request's remote address, and lets the normal
+  `X-Forwarded-For` handling carry it to auth-service. A viewer cannot choose the value: CloudFront overwrites a
+  viewer-supplied header, and the gateway ignores the header from any other peer.
 - Either way, check with a real request through the whole chain which address reaches auth-service before relying
   on it.
+
+### CloudFront: the public origin
+- **Local:** nginx or the Vite dev server serves React and proxies the gateway paths above to it.
+- **AWS:** one CloudFront distribution is the only public endpoint. Its behaviors send the paths above to the ALB
+  (with the `X-Origin-Verify` header the listener requires) and everything else to a private S3 bucket via OAC.
+- `APP_PUBLIC_URL` on all four services is set by Terraform to `https://<cloudfront-domain>` (the
+  `cloudfront_domain_name` output), or to `https://<custom_domain>` when one is configured. It is also the JWT issuer
+  and the base of the OAuth redirect URI, so keep it stable once tokens have been issued.
+- **Custom domain:** set `custom_domain` and `acm_certificate_arn` (the certificate must be in `us-east-1`, where
+  CloudFront looks for certificates), point a DNS CNAME or Route 53 alias for that domain at
+  `cloudfront_domain_name`, and apply. Terraform adds the alias and the certificate to the distribution, and
+  `APP_PUBLIC_URL` follows automatically. This stack does no hosted-zone lookup: create the DNS record yourself.
+- The API is uncached, except `GET /api/posts/*/images/*`: CloudFront caches those bytes by URL for up to a day,
+  using the `Cache-Control` header post-service already returns.
+- The build has two HTML entry points. A viewer-request function maps `/welcome` and `/welcome/` to
+  `/welcome/index.html` and other extensionless paths to `/index.html`.
+- Deploys: push to `main` runs `frontend.yml`, which uploads the tested `dist/` to the frontend bucket and
+  invalidates `/*`. Set the repository variables `AWS_FRONTEND_DEPLOY_ROLE_ARN`, `FRONTEND_BUCKET` and
+  `CLOUDFRONT_DISTRIBUTION_ID` from the Terraform outputs.
 
 ## Database
 
@@ -164,9 +188,41 @@ picking up RDS password rotations.
   `/internal/**` route to the gateway. These calls carry no user token and no service secret, so the network boundary
   is the only control.
 
+### post-service client
+- Shutting a community down calls post-service's `POST /internal/posts/communities/{id}/remove` with the acting admin's
+  id in `X-Actor-Id`. post-service soft-removes the community's posts, so they disappear from every feed. No answer,
+  a timeout or a 5xx is a 503 `POST_SERVICE_UNAVAILABLE`: the shutdown rolls back and nothing is half-deleted.
+- post-service persists a per-community barrier (`community_post_barriers`, Flyway `V4`) in the same transaction as the
+  bulk removal. Post creation locks that row inside its own write transaction, so a request that passed the
+  community checks before the shutdown either commits before the removal (and is removed with the rest) or is
+  rejected with 422 `COMMUNITY_UNAVAILABLE`. No post can be inserted after the removal has committed.
+- **Local:** `docker-compose.yml` sets `POST_SERVICE_URL=http://post-service:8083`; the dev profile falls back to
+  `http://localhost:8083`. community-service does **not** depend on post-service at startup (that would be a cycle).
+- **Production:**
+  - `POST_SERVICE_URL`: post-service's internal address. The service refuses to start without it.
+  - Timeouts default to 1 s to connect and 2 s to answer; `APP_POSTSERVICE_CONNECTTIMEOUT` and
+    `APP_POSTSERVICE_READTIMEOUT` (e.g. `500ms`, `3s`) change them.
+  - The call carries no token: community-service must reach post-service over the private network (see
+    post-service, "Internal endpoints"). Keep both services off the public internet.
+
 ## post-service
 
+### Internal endpoints
+- Internal endpoints (`/internal/`) rely on network isolation; post-service must never be exposed publicly and
+  gateway must never route `/internal/**`. These calls carry no user token and no service secret, so the network
+  boundary is the only control.
+
 ### S3
+- **Local:** `APP_S3_ENDPOINT=http://moto:5000` points post-service at Moto, a fake S3.
+- **Production:** remove `APP_S3_ENDPOINT` so the AWS SDK uses real S3. Terraform already sets `S3_BUCKET`
+  to the `media_bucket_name` output. The `levddit-post-images` default in `application.yml` is only for Moto:
+  real bucket names include the account ID. `AWS_REGION` defaults to `eu-central-1`. The post-service task
+  uses the per-service ECS task role (`ecs_task_role_arns["post-service"]`), which grants read/write/delete
+  on that bucket.
+- **Deleting images:** the media bucket is versioned. Deleting an image adds a delete marker and leaves the previous
+  bytes as a noncurrent version until the 30-day lifecycle rule removes them; the rule then removes the leftover
+  delete marker. CloudFront can also serve a cached copy for up to 24 hours. If an image must disappear immediately,
+  that needs a separate change: delete all object versions and invalidate the URL.
 - **Local:** the dev profile points post-service at Moto, a fake S3 (`localhost:5000`; compose sets
   `APP_S3_ENDPOINT=http://moto:5000`), with Moto's `test` key pair.
 - **Production:** no endpoint and no keys, so the AWS SDK uses real S3 with the ECS task role. Set

@@ -11,3 +11,7 @@ spring:
         jwt:
           jwk-set-uri: ${AUTH_JWKS_URI:http://localhost:8081/oauth2/jwks}
           issuer-uri: ${APP_PUBLIC_URL:http://localhost:3000}
+
+app:
+  post-service:
+    url: ${POST_SERVICE_URL:http://localhost:8083}   # compose sets http://post-service:8083

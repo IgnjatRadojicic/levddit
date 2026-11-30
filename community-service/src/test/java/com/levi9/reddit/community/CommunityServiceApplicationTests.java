@@ -252,8 +252,9 @@ class CommunityServiceApplicationTests {
 
     @Test
     @Transactional
-    void deactivateHidesTheCommunityAndReactivateBringsItBack() throws Exception {
-        communityRepository.save(new Community("backend", 1L));
+    void deactivateRemovesPostsAndIsPermanent() throws Exception {
+        TestcontainersConfiguration.RecordingPostServiceClient.clear();
+        Community backend = communityRepository.save(new Community("backend", 1L));
         entityManager.flush();
 
         mockMvc.perform(delete("/api/communities/backend").with(admin()))
@@ -261,16 +262,16 @@ class CommunityServiceApplicationTests {
         entityManager.flush();
 
         assertThat(communityRepository.findByName("backend").orElseThrow().isActive()).isFalse();
+        assertThat(TestcontainersConfiguration.RecordingPostServiceClient.calls())
+                .containsExactly(new TestcontainersConfiguration.RecordingPostServiceClient.Call(
+                        backend.getId(), 1L));
         mockMvc.perform(get("/api/communities/backend"))
                 .andExpect(status().isNotFound());
 
+        // A shutdown is one-way: the reactivate endpoint no longer exists.
         mockMvc.perform(post("/api/communities/backend/reactivate").with(admin()))
-                .andExpect(status().isNoContent());
-        entityManager.flush();
-
-        assertThat(communityRepository.findByName("backend").orElseThrow().isActive()).isTrue();
-        mockMvc.perform(get("/api/communities/backend"))
-                .andExpect(status().isOk());
+                .andExpect(status().isNotFound());
+        assertThat(communityRepository.findByName("backend").orElseThrow().isActive()).isFalse();
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.levi9.reddit.community.service;
 
+import com.levi9.reddit.community.client.PostServiceClient;
 import com.levi9.reddit.community.dto.CommunityDTO;
 import com.levi9.reddit.community.dto.AdminCommunityDTO;
 import com.levi9.reddit.community.dto.CommunityDetailDTO;
@@ -29,6 +30,7 @@ public class CommunityService {
     private static final Sort MOST_MEMBERS_FIRST = Sort.by(Sort.Order.desc("memberCount"), Sort.Order.desc("id"));
 
     private final CommunityRepository communities;
+    private final PostServiceClient postServiceClient;
 
     /**
      * Active communities only.
@@ -130,14 +132,15 @@ public class CommunityService {
         findForAdmin(name).updateDescription(description);
     }
 
+    /**
+     * Permanent, logical deletion. Posts live in post-service's database, so they are soft-removed there first;
+     * if that call fails nothing is shut down. There is deliberately no way back.
+     */
     @Transactional
-    public void deactivate(String name) {
-        findForAdmin(name).deactivate();
-    }
-
-    @Transactional
-    public void reactivate(String name) {
-        findForAdmin(name).reactivate();
+    public void deactivate(String name, long adminId) {
+        Community community = findForAdmin(name);
+        postServiceClient.removePosts(community.getId(), adminId);
+        community.deactivate();
     }
 
     private Community findForAdmin(String name) {

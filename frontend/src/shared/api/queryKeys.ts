@@ -30,6 +30,8 @@ export const queryKeys = {
     /** The caller's own membership: one per viewer, never shared between accounts. */
     membership: (name: string, userId: number) => ['communities', 'membership', name.toLowerCase(), userId] as const,
     search: (name: string, limit: number) => ['communities', 'search', name, limit] as const,
+    /** Every directory page/filter; invalidating this prefix also refreshes views that are off-screen. */
+    lists: ['communities', 'list'] as const,
     /** The search page: every filter is part of the key, so results never get mixed up. */
     list: (filters: CommunityListParams) => ['communities', 'list', filters] as const,
     /** Names are unique ignoring case, so `Frontend` and `frontend` share one entry. */

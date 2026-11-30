@@ -135,16 +135,9 @@ public class CommunityController {
     @DeleteMapping("/{name}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Shut down a community (ADMIN): is_active = false, no row is deleted")
-    public void deactivate(@PathVariable @Pattern(regexp = Community.NAME_PATTERN) String name) {
-        communityService.deactivate(name);
-    }
-
-    @PostMapping("/{name}/reactivate")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Undo a shutdown (ADMIN)")
-    public void reactivate(@PathVariable @Pattern(regexp = Community.NAME_PATTERN) String name) {
-        communityService.reactivate(name);
+    @Operation(summary = "Permanently shut down a community (ADMIN): its posts are removed and no row is deleted")
+    public void deactivate(@PathVariable @Pattern(regexp = Community.NAME_PATTERN) String name,
+                           @AuthenticationPrincipal Jwt jwt) {
+        communityService.deactivate(name, userId(jwt));
     }
 }

@@ -31,12 +31,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static com.levi9.reddit.auth.config.AuthorizationServerConfig.GATEWAY_CLIENT_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -228,6 +230,29 @@ class LoginTests {
         exchange(authorizeAgain(browser))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("invalid_grant"));
+    }
+
+    /**
+     * Deleting the account removes the row the logout's {@code id_token_hint} points at. The logout still ends the
+     * login session and goes home, and only to the registered URL, whatever the request asks for.
+     */
+    @Test
+    void logoutAfterDeletingTheAccountStillEndsTheLoginSession() throws Exception {
+        MockHttpSession browser = loggedInBrowser(PASSWORD);
+        String tokens = tokenBody(exchange(authorizeAgain(browser)));
+
+        mvc.perform(delete("/api/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + JsonPath.read(tokens, "$.access_token"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isNoContent());
+
+        // Spring reads a GET logout's parameters from the query string only, so they go in the URI.
+        mvc.perform(get("/connect/logout?id_token_hint={idToken}&post_logout_redirect_uri={uri}",
+                        JsonPath.read(tokens, "$.id_token"), "https://evil.example/").session(browser))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("http://localhost:3000/"));
+        assertThat(browser.isInvalid()).isTrue();
     }
 
     /**

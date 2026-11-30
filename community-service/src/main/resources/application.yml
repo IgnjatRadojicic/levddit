@@ -31,3 +31,7 @@ spring:
       hibernate.default_schema: community
       hibernate.jdbc.time_zone: UTC
       hibernate.query.fail_on_pagination_over_collection_fetch: true
+
+app:
+  post-service:
+    url: ${POST_SERVICE_URL}   # required: post-service's internal address; the dev profile falls back to localhost

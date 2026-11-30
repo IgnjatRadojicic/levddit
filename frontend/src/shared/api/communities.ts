@@ -60,12 +60,7 @@ export function updateCommunityDescription(name: string, request: UpdateCommunit
   return http<void>(communityPath(name), { method: 'PATCH', body: request })
 }
 
-/** `DELETE /api/communities/{name}` (ADMIN): shut down; nothing is deleted. */
+/** `DELETE /api/communities/{name}` (ADMIN): permanent shut-down; its posts are removed too. */
 export function deactivateCommunity(name: string): Promise<void> {
   return http<void>(communityPath(name), { method: 'DELETE' })
-}
-
-/** `POST /api/communities/{name}/reactivate` (ADMIN): undo a shutdown. */
-export function reactivateCommunity(name: string): Promise<void> {
-  return http<void>(`${communityPath(name)}/reactivate`, { method: 'POST' })
 }

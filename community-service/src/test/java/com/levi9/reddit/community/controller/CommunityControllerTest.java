@@ -30,6 +30,7 @@ import com.levi9.reddit.community.exception.CommunityNotFoundException;
 import com.levi9.reddit.community.exception.ConflictException;
 import com.levi9.reddit.community.exception.ErrorType;
 import com.levi9.reddit.community.exception.GlobalExceptionHandler;
+import com.levi9.reddit.community.exception.PostServiceUnavailableException;
 import com.levi9.reddit.community.config.SecurityConfig;
 import com.levi9.reddit.community.service.CommunityMembershipService;
 import com.levi9.reddit.community.service.CommunityService;
@@ -388,16 +389,17 @@ class CommunityControllerTest {
     }
 
     @Test
-    void deactivate_shutsDownCommunity() throws Exception {
+    void deactivate_shutsDownCommunityAndPassesTheAdminId() throws Exception {
         mockMvc.perform(delete("/api/communities/{name}", "backend").with(admin()))
                 .andExpect(status().isNoContent());
 
-        verify(communityService).deactivate("backend");
+        verify(communityService).deactivate("backend", 1L);
     }
 
     @Test
     void deactivate_missingCommunity_returnsProblemDetail() throws Exception {
-        willThrow(new CommunityNotFoundException("missing")).given(communityService).deactivate(eq("missing"));
+        willThrow(new CommunityNotFoundException("missing"))
+                .given(communityService).deactivate(eq("missing"), anyLong());
 
         mockMvc.perform(delete("/api/communities/{name}", "missing").with(admin()))
                 .andExpect(status().isNotFound())
@@ -405,10 +407,12 @@ class CommunityControllerTest {
     }
 
     @Test
-    void reactivate_undoesShutdown() throws Exception {
-        mockMvc.perform(post("/api/communities/{name}/reactivate", "backend").with(admin()))
-                .andExpect(status().isNoContent());
+    void deactivate_postServiceDown_returnsServiceUnavailable() throws Exception {
+        willThrow(new PostServiceUnavailableException(new RuntimeException("down")))
+                .given(communityService).deactivate(eq("backend"), anyLong());
 
-        verify(communityService).reactivate("backend");
+        mockMvc.perform(delete("/api/communities/{name}", "backend").with(admin()))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.errorType").value("POST_SERVICE_UNAVAILABLE"));
     }
 }

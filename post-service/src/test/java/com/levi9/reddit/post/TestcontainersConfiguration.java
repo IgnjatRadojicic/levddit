@@ -4,6 +4,8 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import com.levi9.reddit.post.client.CommunityDirectory;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.DynamicPropertyRegistrar;
@@ -53,10 +55,52 @@ class TestcontainersConfiguration {
 
 			@Override
 			public boolean isMember(long communityId, long userId) {
-				return findActiveName(communityId).isPresent() && userId != NON_MEMBER;
+				boolean member = findActiveName(communityId).isPresent() && userId != NON_MEMBER;
+				awaitMembershipGate(communityId);
+				return member;
 			}
 		};
 	}
+
+	/**
+	 * One-shot gate for the shutdown/create race test. A test can park a membership check after the caller's checks
+	 * have passed but before it writes, without replacing this bean — replacing it would create a second Spring
+	 * context (and a second set of containers) in CI.
+	 */
+	static synchronized void blockMembershipCheck(long communityId, CountDownLatch passed, CountDownLatch release) {
+		blockedCommunity = communityId;
+		gatePassed = passed;
+		gateRelease = release;
+	}
+
+	static synchronized void clearMembershipBlock() {
+		blockedCommunity = null;
+		gatePassed = null;
+		gateRelease = null;
+	}
+
+	private static void awaitMembershipGate(long communityId) {
+		Long blocked = blockedCommunity;
+		CountDownLatch passed = gatePassed;
+		CountDownLatch release = gateRelease;
+		if (blocked == null || blocked != communityId || passed == null || release == null) {
+			return;
+		}
+		clearMembershipBlock(); // only the first check is parked
+		passed.countDown();
+		try {
+			if (!release.await(10, TimeUnit.SECONDS)) {
+				throw new IllegalStateException("membership check was never released");
+			}
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private static volatile Long blockedCommunity;
+	private static volatile CountDownLatch gatePassed;
+	private static volatile CountDownLatch gateRelease;
 
 	static final long UNAVAILABLE_COMMUNITY = 999L;
 	static final long NON_MEMBER = 999L;
