@@ -14,4 +14,12 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
 
     @Query("select c.postId from Comment c where c.id = :id")
     Optional<Long> findPostIdById(@Param("id") Long id);
+
+    // Comment half of karma: removed comments stop counting. 0 when the user has no comments.
+    // lower() matches the ix_comments_author_username index (V7).
+    @Query("""
+            select coalesce(sum(c.score), 0) from Comment c
+            where lower(c.authorUsername) = lower(:username) and c.removedAt is null
+            """)
+    long sumVisibleScoreByAuthorUsername(@Param("username") String username);
 }
