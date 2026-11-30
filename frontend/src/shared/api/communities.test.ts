@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from './errors'
-import { mockSignInAs, resetMockDb } from './mock/db'
-import { setMockLatency } from './mock/server'
 import {
-  createCommunity,
   deactivateCommunity,
   getCommunity,
   getCommunityMembership,
@@ -39,11 +36,6 @@ async function errorOf(call: Promise<unknown>): Promise<ApiError> {
   expect(error).toBeInstanceOf(ApiError)
   return error as ApiError
 }
-
-beforeEach(() => {
-  setMockLatency(0)
-  resetMockDb()
-})
 
 describe('community list (real API)', () => {
   beforeEach(() => {
@@ -137,21 +129,6 @@ describe('membership and leaving (real API)', () => {
     const [url, init] = fetchMock.mock.calls[0]!
     expect([url, init?.method]).toEqual(['/api/communities/devops/members/me', 'DELETE'])
     expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('gateway-token')
-  })
-})
-
-describe('admin create (mocked)', () => {
-  it('is refused for a plain user', async () => {
-    expect((await errorOf(createCommunity({ name: 'mobile' }))).status).toBe(403)
-  })
-
-  it('creates, rejects a taken name in any case, and checks the name pattern', async () => {
-    mockSignInAs('admin')
-    const created = await createCommunity({ name: 'mobile', description: 'Apps.' })
-    expect(created).toMatchObject({ name: 'mobile', memberCount: 0, joined: false })
-    const taken = await errorOf(createCommunity({ name: 'FRONTEND' }))
-    expect([taken.status, taken.errorType]).toEqual([409, 'COMMUNITY_NAME_TAKEN'])
-    expect((await errorOf(createCommunity({ name: 'l/space name' }))).status).toBe(400)
   })
 })
 

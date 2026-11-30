@@ -19,13 +19,6 @@ export function optionalUser(): UserRow | undefined {
   return session.userId === null ? undefined : db.users.find(u => u.id === session.userId && !u.isDeleted)
 }
 
-/** An ADMIN, or a 401 / 403. */
-export function requireAdmin(): UserRow {
-  const user = requireUser()
-  if (user.role !== 'ADMIN') throw new ApiError({ status: 403, title: 'Forbidden', detail: 'Admins only' })
-  return user
-}
-
 /** A 400 with one field error, the shape a failed @Valid body gets. */
 export function invalid(field: string, message: string): ApiError {
   return new ApiError({ status: 400, title: 'Bad Request', detail: 'Request validation failed', errors: [{ field, message }] })
@@ -36,9 +29,4 @@ export function notBlank(field: string, value: string | undefined | null, max: n
   if (!text) throw invalid(field, 'must not be blank')
   if (text.length > max) throw invalid(field, `size must be between 1 and ${max}`)
   return text
-}
-
-/** A mock URL for an uploaded file: a blob URL in the browser, a placeholder in tests. */
-export function fileUrl(file: File): string {
-  return typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : `mock://upload/${file.name}`
 }
