@@ -31,6 +31,9 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable) // no cookies: the token travels in a header
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Service-to-service calls rely on network isolation: post-service is never published and
+                        // the gateway has no /internal/** route. No user token is needed or checked here.
+                        .requestMatchers("/internal/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/posts", "/api/posts/**").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
