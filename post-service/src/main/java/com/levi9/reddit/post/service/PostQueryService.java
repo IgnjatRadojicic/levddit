@@ -45,26 +45,34 @@ public class PostQueryService {
     private final Clock clock;
 
     /**
-     * Newest posts first. communityId and query are optional and can be combined; authorId is a standalone
-     * filter for a user's own posts and cannot be combined with the other two.
+     * Newest posts first. communityId and query are optional and can be combined. authorId and authorUsername
+     * each pick one user's posts and stand alone: neither can be combined with any other filter.
      *
-     * @param communityId only posts of this community, or {@code null} for all communities
-     * @param query       text the title must contain (case-insensitive), or {@code null}/blank for no search
-     * @param authorId    only posts by this author, or {@code null} for everyone
-     * @throws BadRequestException when authorId is combined with communityId or query
+     * @param communityId    only posts of this community, or {@code null} for all communities
+     * @param query          text the title must contain (case-insensitive), or {@code null}/blank for no search
+     * @param authorId       only posts by this author, or {@code null} for everyone
+     * @param authorUsername only posts by this author (any case), or {@code null} for everyone; a profile page
+     *                       knows the name from its address, so it can ask for the posts without the id
+     * @throws BadRequestException when an author filter is combined with any other filter
      */
-    public PageDTO<PostDTO> findPosts(Long communityId, String query, Long authorId, int page, int size) {
+    public PageDTO<PostDTO> findPosts(
+            Long communityId, String query, Long authorId, String authorUsername, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, NEWEST_FIRST);
         String title = query == null || query.isBlank() ? null : query.strip();
+        String username = authorUsername == null || authorUsername.isBlank() ? null : authorUsername.strip();
 
-        if (authorId != null && (communityId != null || title != null)) {
+        boolean byId = authorId != null;
+        boolean byName = username != null;
+        if ((byId || byName) && (byId && byName || communityId != null || title != null)) {
             throw new BadRequestException(ErrorType.INVALID_QUERY_PARAMETERS,
-                    "authorId cannot be combined with communityId or q");
+                    "authorId and authorUsername cannot be combined with each other or with communityId or q");
         }
 
         Page<Post> result;
         if (authorId != null) {
             result = posts.findByAuthorIdAndRemovedAtIsNull(authorId, pageable);
+        } else if (username != null) {
+            result = posts.findVisibleByAuthorUsername(username, pageable);
         } else if (communityId != null && title != null) {
             result = posts.findByCommunityIdAndTitleContainingIgnoreCaseAndRemovedAtIsNull(communityId, title, pageable);
         } else if (communityId != null) {

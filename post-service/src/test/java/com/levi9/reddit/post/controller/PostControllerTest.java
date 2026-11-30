@@ -51,7 +51,7 @@ class PostControllerTest {
     @Test
     void findPosts_isPublicAndUsesDefaultPaging() throws Exception {
         PostDTO post = new PostDTO(1L, "Hello", "Body", 2L, "luka", 7L, "java", 3, 0, CREATED, null, List.of());
-        when(postQueryService.findPosts(null, null, null, 0, 20)).thenReturn(new PageDTO<>(List.of(post), 0, 20, 1, 1));
+        when(postQueryService.findPosts(null, null, null, null, 0, 20)).thenReturn(new PageDTO<>(List.of(post), 0, 20, 1, 1));
 
         mockMvc.perform(get("/api/posts"))
                 .andExpect(status().isOk())
@@ -107,7 +107,7 @@ class PostControllerTest {
 
     @Test
     void findPosts_passesFiltersAndPaging() throws Exception {
-        when(postQueryService.findPosts(7L, "spring", null, 2, 10)).thenReturn(new PageDTO<>(List.of(), 2, 10, 0, 0));
+        when(postQueryService.findPosts(7L, "spring", null, null, 2, 10)).thenReturn(new PageDTO<>(List.of(), 2, 10, 0, 0));
 
         mockMvc.perform(get("/api/posts").param("communityId", "7").param("q", "spring")
                         .param("page", "2").param("size", "10"))
@@ -118,19 +118,29 @@ class PostControllerTest {
 
     @Test
     void findPosts_passesAuthorIdToTheQuery() throws Exception {
-        when(postQueryService.findPosts(null, null, 1L, 0, 20)).thenReturn(new PageDTO<>(List.of(), 0, 20, 0, 0));
+        when(postQueryService.findPosts(null, null, 1L, null, 0, 20)).thenReturn(new PageDTO<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/api/posts").param("authorId", "1"))
                 .andExpect(status().isOk());
 
-        verify(postQueryService).findPosts(null, null, 1L, 0, 20);
+        verify(postQueryService).findPosts(null, null, 1L, null, 0, 20);
+    }
+
+    @Test
+    void findPosts_passesAuthorUsernameToTheQuery() throws Exception {
+        when(postQueryService.findPosts(null, null, null, "ana", 0, 20)).thenReturn(new PageDTO<>(List.of(), 0, 20, 0, 0));
+
+        mockMvc.perform(get("/api/posts").param("authorUsername", "ana"))
+                .andExpect(status().isOk());
+
+        verify(postQueryService).findPosts(null, null, null, "ana", 0, 20);
     }
 
     @Test
     void findPosts_withAuthorAndCommunity_returnsBadRequest() throws Exception {
-        when(postQueryService.findPosts(any(), any(), any(), anyInt(), anyInt()))
+        when(postQueryService.findPosts(any(), any(), any(), any(), anyInt(), anyInt()))
                 .thenThrow(new BadRequestException(ErrorType.INVALID_QUERY_PARAMETERS,
-                        "authorId cannot be combined with communityId or q"));
+                        "authorId and authorUsername cannot be combined with each other or with communityId or q"));
 
         mockMvc.perform(get("/api/posts").param("authorId", "1").param("communityId", "7"))
                 .andExpect(status().isBadRequest())
