@@ -75,5 +75,5 @@ themselves live in `src/shared/styles/theme.css` (see the README's Styling secti
 ## Destructive actions (2026-11-26)
 
 - Use `danger-outline` for entry points to ban, shut down a community, or remove a post. Confirming the action uses solid `danger`.
-- The semantic danger palette is red (#b42318), white text for filled controls, and a light red hover surface. Restore/reactivate/unban actions keep the regular button styling.
+- The semantic danger palette is red (#b42318), white text for filled controls, and a light red hover surface. Remaining non-destructive actions keep the regular button styling.
 - Post-card actions place Moderate author on the left and Remove post on the right. Labels remain visible on phones with compact horizontal padding. The Review post control is removed; card navigation is deferred to a future change.

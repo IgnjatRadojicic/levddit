@@ -10,12 +10,13 @@ All admin reads and writes use the gateway session and the shared HTTP/CSRF wrap
 | Page | Actions | Backend contract |
 |---|---|---|
 | `/admin` | Active/inactive community totals, top five communities, navigation | `GET /api/communities` with `sort=top`; `inactive=true` selects inactive communities |
-| `/admin/communities` | Search, sort, paginate; create; edit description; confirm shutdown/reactivation | `GET /api/communities?inactive=true|false|all`, `POST /api/communities`, `GET/PATCH/DELETE /api/communities/{name}`, `POST /api/communities/{name}/reactivate` |
+| `/admin/communities` | Search, sort, paginate; create; edit description; confirm permanent shutdown | `GET /api/communities?inactive=true|false|all`, `POST /api/communities`, `GET/PATCH/DELETE /api/communities/{name}` |
 | `/admin/users` | Create user or admin accounts; search and paginate all accounts; filter Active/Banned/Deleted and All/Users/Admins; review formatted details; edit profiles from the list or details; ban with preset or custom reason; unban | `GET /api/admin/users?q=&status=&role=&page=&size=`, `POST /api/admin/users`, `PATCH /api/admin/users/{username}`, `POST/DELETE /api/admin/users/{username}/ban` |
 | `/admin/posts` | Search/paginate posts, confirm post removal, navigate to author moderation | `GET /api/posts`, `GET /api/posts/{id}/comments`, `DELETE /api/posts/{id}` |
 
-Names cannot be changed. Shutdown and post removal are soft operations. Communities can be reactivated;
-there is no post-restoration endpoint. Bans require a nonblank reason of at most 500 characters, forbid
+Names cannot be changed. Post removal is soft, but a community shutdown is permanent: its row stays hidden
+for admins and its posts are removed from every feed. There is no reactivation or post-restoration endpoint.
+Bans require a nonblank reason of at most 500 characters, forbid
 admin targets, and revoke authorizations. Existing access tokens can remain valid for up to 15 minutes.
 Unban restores login access, not previous sessions. Backend conflicts and field errors stay visible in
 the dialog without clearing the user's input.
@@ -44,7 +45,7 @@ other pre-existing frontend operations still have mock helpers; this change does
 The admin pages reuse the forum shell, theme tokens, cards, typography, community avatars, Button,
 TextField, Select, Notice, and Pagination. The shared Modal uses native dialog focus containment,
 Escape handling, an accessible title, and focus restoration. TextArea follows the existing field styles.
-Search/filter/page state is stored in the URL. Community status defaults to All: `GET /api/communities?inactive=all` returns a globally sorted, paginated mix of active and inactive rows with an `active` flag. Selecting Active or Inactive sends `inactive=false` or `inactive=true`. The presence of `inactive` requires ADMIN. Public requests omit it and remain active-only. All requests use the existing controller and gateway route; the UI URL still uses `status=active|inactive` for selected filters. Confirmations protect shutdown, reactivation, ban,
+Search/filter/page state is stored in the URL. Community status defaults to All: `GET /api/communities?inactive=all` returns a globally sorted, paginated mix of active and inactive rows with an `active` flag. Selecting Active or Inactive sends `inactive=false` or `inactive=true`. The presence of `inactive` requires ADMIN. Public requests omit it and remain active-only. All requests use the existing controller and gateway route; the UI URL still uses `status=active|inactive` for selected filters. Confirmations protect shutdown, ban,
 unban, and post removal; pending writes cannot be submitted twice.
 
 Run `npm run build`, `npm run lint`, and `npm test` from `frontend/`. API contract tests cover real gateway
