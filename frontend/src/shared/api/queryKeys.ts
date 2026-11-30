@@ -24,6 +24,8 @@ export const queryKeys = {
     overview: ['profile', 'overview'] as const,
     publicById: (id: number) => ['profile', 'publicById', id] as const,
     public: (username: string) => ['profile', 'public', username.toLowerCase()] as const,
+    /** Usernames are unique ignoring case, so u/Ana and u/ana share one karma entry. */
+    karma: (username: string) => ['profile', 'karma', username.toLowerCase()] as const,
   },
   communities: {
     all: ['communities'] as const,
