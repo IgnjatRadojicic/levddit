@@ -63,7 +63,7 @@ class PostQueryServiceTest {
         Post post = new Post("Hello", 1L, "luka", 7L, "java");
         when(posts.findByRemovedAtIsNull(any())).thenReturn(page(post));
 
-        PageDTO<PostDTO> result = service.findPosts(null, null, null, 0, 20);
+        PageDTO<PostDTO> result = service.findPosts(null, null, null, null, 0, 20);
 
         assertThat(result.content()).extracting(PostDTO::title).containsExactly("Hello");
         assertThat(result.totalElements()).isEqualTo(1);
@@ -80,7 +80,7 @@ class PostQueryServiceTest {
     void findPosts_withCommunity_filtersByCommunity() {
         when(posts.findByCommunityIdAndRemovedAtIsNull(eq(7L), any())).thenReturn(Page.empty());
 
-        service.findPosts(7L, "  ", null, 0, 20);
+        service.findPosts(7L, "  ", null, null, 0, 20);
 
         verify(posts).findByCommunityIdAndRemovedAtIsNull(eq(7L), any());
     }
@@ -89,7 +89,7 @@ class PostQueryServiceTest {
     void findPosts_withQuery_searchesTrimmedTitle() {
         when(posts.findByTitleContainingIgnoreCaseAndRemovedAtIsNull(eq("spring"), any())).thenReturn(Page.empty());
 
-        service.findPosts(null, "  spring ", null, 0, 20);
+        service.findPosts(null, "  spring ", null, null, 0, 20);
 
         verify(posts).findByTitleContainingIgnoreCaseAndRemovedAtIsNull(eq("spring"), any());
     }
@@ -98,18 +98,35 @@ class PostQueryServiceTest {
     void findPosts_withAuthor_filtersByAuthor() {
         when(posts.findByAuthorIdAndRemovedAtIsNull(eq(2L), any())).thenReturn(Page.empty());
 
-        service.findPosts(null, null, 2L, 0, 20);
+        service.findPosts(null, null, 2L, null, 0, 20);
 
         verify(posts).findByAuthorIdAndRemovedAtIsNull(eq(2L), any());
     }
 
     @Test
     void findPosts_withAuthorAndOtherFilters_isRejected() {
-        assertThatThrownBy(() -> service.findPosts(7L, "spring", 2L, 0, 20))
+        assertThatThrownBy(() -> service.findPosts(7L, "spring", 2L, null, 0, 20))
                 .isInstanceOf(BadRequestException.class)
-                .hasMessage("authorId cannot be combined with communityId or q");
+                .hasMessage("authorId and authorUsername cannot be combined with each other or with communityId or q");
 
         verify(posts, never()).findByAuthorIdAndRemovedAtIsNull(any(), any());
+    }
+
+    @Test
+    void findPosts_withAuthorUsername_filtersByTrimmedName() {
+        when(posts.findVisibleByAuthorUsername(eq("ana"), any())).thenReturn(Page.empty());
+
+        service.findPosts(null, null, null, " ana ", 0, 20);
+
+        verify(posts).findVisibleByAuthorUsername(eq("ana"), any());
+    }
+
+    @Test
+    void findPosts_withBothAuthorFilters_isRejected() {
+        assertThatThrownBy(() -> service.findPosts(null, null, 2L, "ana", 0, 20))
+                .isInstanceOf(BadRequestException.class);
+
+        verify(posts, never()).findVisibleByAuthorUsername(any(), any());
     }
 
     @Test
@@ -117,7 +134,7 @@ class PostQueryServiceTest {
         when(posts.findByCommunityIdAndTitleContainingIgnoreCaseAndRemovedAtIsNull(eq(7L), eq("spring"), any()))
                 .thenReturn(Page.empty());
 
-        service.findPosts(7L, "spring", null, 0, 20);
+        service.findPosts(7L, "spring", null, null, 0, 20);
 
         verify(posts).findByCommunityIdAndTitleContainingIgnoreCaseAndRemovedAtIsNull(eq(7L), eq("spring"), any());
     }
