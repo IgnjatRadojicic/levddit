@@ -55,6 +55,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Date;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -140,6 +141,20 @@ class GatewayBffTests {
     }
 
     @Test
+    void aSessionLivesSevenDaysIdleAndItsCookieSurvivesTheBrowserForThirtyDays() throws Exception {
+        // Starting a login is the first request that creates a session (it keeps the authorization request).
+        Cookie cookie = mvc.perform(get("/oauth2/authorization/levddit"))
+                .andReturn().getResponse().getCookie("SESSION");
+
+        assertThat(cookie).isNotNull();
+        assertThat(cookie.getMaxAge()).isEqualTo((int) Duration.ofDays(30).toSeconds());
+        String id = new String(Base64.getDecoder().decode(cookie.getValue()), StandardCharsets.UTF_8);
+        Session stored = (Session) sessions.findById(id);
+        assertThat(stored).isNotNull();
+        assertThat(stored.getMaxInactiveInterval()).isEqualTo(Duration.ofDays(7));
+    }
+
+    @Test
     void aFailedLoginLandsOnTheReactLoginPage() throws Exception {
         // A callback the gateway can't complete (here: no login was started). A refused code exchange ends the same way.
         mvc.perform(get("/login/oauth2/code/levddit").param("code", "c").param("state", "s"))
@@ -168,7 +183,7 @@ class GatewayBffTests {
     @Test
     void missingAndExpiredSessionCookiesReturnAnonymousMe() throws Exception {
         Session expired = storedSessionWithCurrentToken("USER");
-        expired.setLastAccessedTime(Instant.now().minusSeconds(3600));
+        expired.setLastAccessedTime(Instant.now().minus(expired.getMaxInactiveInterval()).minusSeconds(60));
         save(expired);
         for (Cookie cookie : List.of(new Cookie("SESSION", "bm90LWEtc2Vzc2lvbg=="), sessionCookie(expired))) {
             mvc.perform(get("/api/me").cookie(cookie))
@@ -263,7 +278,7 @@ class GatewayBffTests {
         mvc.perform(get("/api/admin/users").cookie(new Cookie("SESSION", "bm90LWEtc2Vzc2lvbg==")))
                 .andExpect(status().isNotFound());
         Session expired = storedSessionWithCurrentToken("ADMIN");
-        expired.setLastAccessedTime(Instant.now().minusSeconds(3600));
+        expired.setLastAccessedTime(Instant.now().minus(expired.getMaxInactiveInterval()).minusSeconds(60));
         save(expired);
         mvc.perform(get("/api/admin/users").cookie(sessionCookie(expired))).andExpect(status().isNotFound());
         for (Session session : List.of(storedSessionWithTokens("revoked-refresh"), storedSession(null))) {
