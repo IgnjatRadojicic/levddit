@@ -26,10 +26,15 @@ class TestcontainersConfiguration {
 				.withExposedPorts(5000);
 	}
 
+	/** Moto accepts any key pair; the base config has none, so tests set them along with the endpoint. */
 	@Bean
 	DynamicPropertyRegistrar s3Endpoint(GenericContainer<?> motoContainer) {
-		return registry -> registry.add("app.s3.endpoint",
-				() -> "http://" + motoContainer.getHost() + ":" + motoContainer.getMappedPort(5000));
+		return registry -> {
+			registry.add("app.s3.endpoint",
+					() -> "http://" + motoContainer.getHost() + ":" + motoContainer.getMappedPort(5000));
+			registry.add("app.s3.access-key", () -> "test");
+			registry.add("app.s3.secret-key", () -> "test");
+		};
 	}
 
 	/**
