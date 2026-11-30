@@ -1,29 +1,38 @@
-package com.levi9.reddit.post.entity;
+package com.levi9.reddit.post.service;
 
 import com.drew.imaging.ImageMetadataReader;
 import com.drew.imaging.ImageProcessingException;
 import com.drew.metadata.Metadata;
 import com.drew.metadata.MetadataException;
 import com.drew.metadata.exif.ExifIFD0Directory;
+import com.levi9.reddit.post.entity.ImageType;
+import com.levi9.reddit.post.entity.ImageUpload;
 import com.levi9.reddit.post.exception.ImageDimensionsTooLargeException;
 import com.levi9.reddit.post.exception.UnsupportedImageTypeException;
 import java.awt.Graphics2D;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBuffer;
+import java.awt.image.SampleModel;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
+import javax.imageio.ImageTypeSpecifier;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
+import org.springframework.stereotype.Component;
 
 /**
  * Writes an uploaded image again from its pixels, so nothing else in the file survives: no GPS position, camera
@@ -34,46 +43,93 @@ import javax.imageio.stream.MemoryCacheImageOutputStream;
  * with the rest of the metadata, so the pixels are turned upright first; otherwise portrait photos show sideways.
  *
  * <p>Decoding is also the real format check: {@link ImageType#detect} only looks at the first bytes.
+ *
+ * <p>Decoding is the expensive part of creating a post, and any logged-in user can trigger it, so memory is bounded
+ * twice: per image ({@link #MAX_PIXELS}, {@link #MAX_WORKING_BYTES}, checked from the header before decoding) and
+ * across requests ({@link #MAX_CONCURRENT} images at a time). Callers run it only after the membership check.
  */
-final class ImageSanitizer {
+@Component
+class ImageSanitizer {
     /**
      * Largest accepted image, counted in pixels (24 MP is 6000 x 4000). A small file can declare huge dimensions
-     * (a "decompression bomb": a 5 MB PNG of 50000 x 50000 pixels needs about 10 GB once decoded), so the size in
-     * the header is checked before any pixel is decoded.
+     * (a 5 MB PNG of 50000 x 50000 pixels needs about 10 GB once decoded). Also bounds the CPU time per image.
      */
     static final long MAX_PIXELS = 24_000_000L;
+
+    /**
+     * Memory one image may use while processed: its decoded pixels, plus the upright copy when one is needed. The
+     * pixel cap alone is not enough, since a 16-bit RGBA PNG takes 8 bytes per pixel. 150 MB covers a 24 MP photo
+     * that has to be turned (two 3-byte-per-pixel images).
+     */
+    static final long MAX_WORKING_BYTES = 150L * 1024 * 1024;
+
+    /**
+     * Images processed at the same time, across all requests. With {@link #MAX_WORKING_BYTES} this keeps image
+     * work under 300 MB of the heap however many uploads arrive; further uploads wait their turn.
+     */
+    static final int MAX_CONCURRENT = 2;
 
     /** Visually lossless for photos while keeping files small; ImageIO's default is 0.75. */
     private static final float JPEG_QUALITY = 0.9f;
 
     private static final int UPRIGHT = 1;
 
-    /** Pixel layouts the JPEG writer handles; anything else (alpha, CMYK, colour profiles) is redrawn as plain RGB. */
+    /** Pixel layouts the JPEG writer handles; anything else (alpha, colour profiles) is redrawn as plain RGB. */
     private static final Set<Integer> JPEG_WRITABLE = Set.of(BufferedImage.TYPE_3BYTE_BGR, BufferedImage.TYPE_BYTE_GRAY);
 
-    private ImageSanitizer() {
+    // A bean is a singleton, so this one semaphore is shared by every request. Fair: uploads are served in order.
+    private final Semaphore permits = new Semaphore(MAX_CONCURRENT, true);
+
+    /**
+     * @param uploads images that passed {@link ImageUpload#validate}
+     * @return the same images, in the same order, re-encoded without metadata
+     */
+    List<ImageUpload> sanitize(List<ImageUpload> uploads) {
+        List<ImageUpload> clean = new ArrayList<>(uploads.size());
+        for (int i = 0; i < uploads.size(); i++) {
+            ImageUpload upload = uploads.get(i);
+            clean.add(new ImageUpload(reencode(upload.content(), upload.type(), i + 1), upload.type()));
+        }
+        return List.copyOf(clean);
     }
 
     /**
      * @param position the image's place in the request, counted from 1, for error messages
      * @return the same picture, upright, in the same format, with no metadata
      * @throws UnsupportedImageTypeException    the file can't be decoded (truncated, corrupt, CMYK JPEG, ...)
-     * @throws ImageDimensionsTooLargeException the image has more than {@link #MAX_PIXELS} pixels
+     * @throws ImageDimensionsTooLargeException too many pixels, or too much memory to decode
      */
-    static byte[] reencode(byte[] content, ImageType type, int position) {
-        BufferedImage decoded = decode(content, type, position);
-        BufferedImage upright = upright(decoded, orientationOf(content), type);
-        return encode(upright, type);
+    byte[] reencode(byte[] content, ImageType type, int position) {
+        acquirePermit();
+        try {
+            int orientation = orientationOf(content);
+            BufferedImage decoded = decode(content, type, orientation, position);
+            return encode(upright(decoded, orientation, type), type);
+        } finally {
+            permits.release();
+        }
     }
 
-    private static BufferedImage decode(byte[] content, ImageType type, int position) {
+    private void acquirePermit() {
+        try {
+            permits.acquire();
+        } catch (InterruptedException e) {
+            // Only happens when the server shuts down: a fault, not the client's doing.
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting to process an image", e);
+        }
+    }
+
+    private static BufferedImage decode(byte[] content, ImageType type, int orientation, int position) {
         ImageReader reader = ImageIO.getImageReadersByFormatName(formatName(type)).next();
         // In memory, not ImageIO's default temp-file cache: the container's disk is not for user uploads.
         try (ImageInputStream in = new MemoryCacheImageInputStream(new ByteArrayInputStream(content))) {
             reader.setInput(in, true, true); // ignoreMetadata: only the pixels are needed
+            // Everything here is read from the header; no pixel is decoded until reader.read below.
             long pixels = (long) reader.getWidth(0) * reader.getHeight(0);
-            if (pixels > MAX_PIXELS) {
-                throw new ImageDimensionsTooLargeException(position, MAX_PIXELS);
+            ImageTypeSpecifier decodedAs = reader.getImageTypes(0).next(); // what read(0) will produce
+            if (pixels > MAX_PIXELS || workingBytes(pixels, decodedAs, orientation, type) > MAX_WORKING_BYTES) {
+                throw new ImageDimensionsTooLargeException(position);
             }
             return reader.read(0);
         } catch (ImageDimensionsTooLargeException e) {
@@ -84,6 +140,18 @@ final class ImageSanitizer {
         } finally {
             reader.dispose();
         }
+    }
+
+    /** Bytes for the decoded pixels, plus the copy {@link #upright} makes when it needs one. */
+    private static long workingBytes(long pixels, ImageTypeSpecifier decodedAs, int orientation, ImageType type) {
+        SampleModel layout = decodedAs.getSampleModel();
+        // Rounds up to a byte, so 1-bit images count as 8-bit: an overestimate, which is the safe side.
+        long decodedPerPixel = Math.max(1,
+                (long) layout.getNumDataElements() * DataBuffer.getDataTypeSize(layout.getDataType()) / 8);
+        long copyPerPixel = needsCopy(decodedAs.getBufferedImageType(), orientation, type)
+                ? bytesPerPixel(targetType(type, decodedAs.getColorModel().hasAlpha()))
+                : 0;
+        return pixels * (decodedPerPixel + copyPerPixel);
     }
 
     /**
@@ -104,23 +172,35 @@ final class ImageSanitizer {
         }
     }
 
-    /**
-     * Applies the orientation to the pixels. Only copies the image when it has to: decoded photos are large, and
-     * the service's heap is small.
-     */
-    private static BufferedImage upright(BufferedImage image, int orientation, ImageType type) {
+    /** A copy is made only when the image must turn, or the writer can't take its pixel layout as is. */
+    private static boolean needsCopy(int bufferedImageType, int orientation, ImageType type) {
         boolean writable = type == ImageType.PNG
-                ? image.getType() != BufferedImage.TYPE_CUSTOM
-                : JPEG_WRITABLE.contains(image.getType());
-        if (orientation == UPRIGHT && writable) {
+                ? bufferedImageType != BufferedImage.TYPE_CUSTOM
+                : JPEG_WRITABLE.contains(bufferedImageType);
+        return orientation != UPRIGHT || !writable;
+    }
+
+    private static int targetType(ImageType type, boolean hasAlpha) {
+        if (type == ImageType.JPEG) {
+            return BufferedImage.TYPE_3BYTE_BGR;
+        }
+        return hasAlpha ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
+    }
+
+    private static int bytesPerPixel(int targetType) {
+        return targetType == BufferedImage.TYPE_3BYTE_BGR ? 3 : 4;
+    }
+
+    /** Applies the orientation to the pixels, copying only when {@link #needsCopy} says so. */
+    private static BufferedImage upright(BufferedImage image, int orientation, ImageType type) {
+        if (!needsCopy(image.getType(), orientation, type)) {
             return image;
         }
         int width = image.getWidth();
         int height = image.getHeight();
         boolean sideways = orientation >= 5; // 5 to 8 swap width and height
-        int targetType = type == ImageType.JPEG ? BufferedImage.TYPE_3BYTE_BGR
-                : image.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
-        BufferedImage target = new BufferedImage(sideways ? height : width, sideways ? width : height, targetType);
+        BufferedImage target = new BufferedImage(sideways ? height : width, sideways ? width : height,
+                targetType(type, image.getColorModel().hasAlpha()));
         Graphics2D graphics = target.createGraphics();
         try {
             graphics.drawImage(image, transform(orientation, width, height), null);

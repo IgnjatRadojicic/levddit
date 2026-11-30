@@ -91,9 +91,17 @@ public final class TestImages {
 
     /** Rewrites a PNG's header to declare other dimensions; the pixel data no longer matches, which is the point. */
     public static byte[] withPngDimensions(byte[] png, int width, int height) {
+        return withPngHeader(png, width, height, png[24], png[25]);
+    }
+
+    /**
+     * Rewrites a PNG's header: dimensions, bit depth and colour type (6 is RGBA). Only the header is meant to be
+     * read; decoding the pixels would fail.
+     */
+    public static byte[] withPngHeader(byte[] png, int width, int height, int bitDepth, int colourType) {
         byte[] ihdrData = new byte[13];
         System.arraycopy(png, 16, ihdrData, 0, 13);
-        ByteBuffer.wrap(ihdrData).putInt(0, width).putInt(4, height);
+        ByteBuffer.wrap(ihdrData).putInt(0, width).putInt(4, height).put(8, (byte) bitDepth).put(9, (byte) colourType);
         byte[] result = png.clone();
         System.arraycopy(chunk("IHDR", ihdrData), 0, result, 8, 25);
         return result;

@@ -58,7 +58,8 @@ class PostCommandServiceTest {
     private final CommunityDirectory communities = mock(CommunityDirectory.class);
     private final ImageStorage imageStorage = mock(ImageStorage.class);
     private final PostCommandService service = new PostCommandService(
-            posts, communities, new NewPostWriter(posts, imageStorage), Clock.fixed(NOW, ZoneOffset.UTC));
+            posts, communities, new NewPostWriter(posts, imageStorage), new ImageSanitizer(),
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Nested
     class Create {
@@ -124,6 +125,8 @@ class PostCommandServiceTest {
         private static final byte[] PNG = TestImages.png(4, 3);
         private static final byte[] JPEG = TestImages.jpeg(4, 3);
         private static final byte[] TEXT = "not an image".getBytes(StandardCharsets.US_ASCII);
+        /** Passes the cheap format check, but there is no image behind the PNG signature. */
+        private static final byte[] ONLY_MAGIC_BYTES = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1, 2, 3};
 
         private final CreatePostDTO request = new CreatePostDTO("Hello", null, COMMUNITY);
 
@@ -223,6 +226,28 @@ class PostCommandServiceTest {
                     .isInstanceOf(NotCommunityMemberException.class);
 
             verifyNoInteractions(imageStorage);
+        }
+
+        /**
+         * Decoding is expensive, so it waits for the membership check: a file that passes the cheap checks but
+         * can't be decoded gets the outsider a 403, not a 422 that would show it was decoded.
+         */
+        @Test
+        void nonMember_isForbiddenBeforeAnyImageIsDecoded() {
+            assertThatThrownBy(() -> service.create(request, List.of(ONLY_MAGIC_BYTES), STRANGER))
+                    .isInstanceOf(NotCommunityMemberException.class);
+
+            verifyNoInteractions(imageStorage);
+        }
+
+        @Test
+        void memberWithUndecodableImage_isRejectedAndUploadsNothing() {
+            assertThatThrownBy(() -> service.create(request, List.of(PNG, ONLY_MAGIC_BYTES), AUTHOR))
+                    .isInstanceOf(UnsupportedImageTypeException.class)
+                    .hasMessageContaining("Image 2");
+
+            verifyNoInteractions(imageStorage);
+            verify(posts, never()).save(any());
         }
 
         @Test

@@ -1,22 +1,30 @@
-package com.levi9.reddit.post.entity;
+package com.levi9.reddit.post.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.drew.imaging.ImageMetadataReader;
 import com.drew.metadata.Metadata;
 import com.drew.metadata.exif.ExifIFD0Directory;
 import com.drew.metadata.exif.GpsDirectory;
+import com.levi9.reddit.post.entity.ImageType;
+import com.levi9.reddit.post.entity.ImageUpload;
+import com.levi9.reddit.post.entity.TestImages;
 import com.levi9.reddit.post.exception.ImageDimensionsTooLargeException;
 import com.levi9.reddit.post.exception.UnsupportedImageTypeException;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 class ImageSanitizerTest {
+
+    private final ImageSanitizer sanitizer = new ImageSanitizer();
 
     @Test
     void reencode_jpegWithGpsAndCamera_comesOutWithoutAnyExif() throws Exception {
@@ -24,7 +32,7 @@ class ImageSanitizerTest {
         assertThat(metadataOf(upload).getFirstDirectoryOfType(GpsDirectory.class))
                 .as("the fixture really carries a GPS position").isNotNull();
 
-        byte[] stored = ImageSanitizer.reencode(upload, ImageType.JPEG, 1);
+        byte[] stored = sanitizer.reencode(upload, ImageType.JPEG, 1);
 
         Metadata metadata = metadataOf(stored);
         assertThat(metadata.getFirstDirectoryOfType(GpsDirectory.class)).isNull();
@@ -42,7 +50,7 @@ class ImageSanitizerTest {
         byte[] upload = TestImages.withPngText(TestImages.png(16, 12), "Location", "Home address");
         assertThat(TestImages.contains(upload, "Home address")).as("fixture").isTrue();
 
-        byte[] stored = ImageSanitizer.reencode(upload, ImageType.PNG, 1);
+        byte[] stored = sanitizer.reencode(upload, ImageType.PNG, 1);
 
         assertThat(TestImages.contains(stored, "Home address")).isFalse();
         assertThat(TestImages.contains(stored, "tEXt")).isFalse();
@@ -52,7 +60,7 @@ class ImageSanitizerTest {
 
     @Test
     void reencode_pngWithTransparency_keepsIt() {
-        byte[] stored = ImageSanitizer.reencode(TestImages.pngWithTransparentCorner(4, 4), ImageType.PNG, 1);
+        byte[] stored = sanitizer.reencode(TestImages.pngWithTransparentCorner(4, 4), ImageType.PNG, 1);
 
         BufferedImage image = TestImages.decode(stored);
         assertThat(image.getRGB(0, 0) >>> 24).as("alpha of the transparent pixel").isZero();
@@ -78,7 +86,7 @@ class ImageSanitizerTest {
             int orientation, int width, int height, char topLeft, char topRight, char bottomLeft, char bottomRight) {
         byte[] upload = TestImages.withExif(TestImages.quadrantsJpeg(40, 20), orientation);
 
-        BufferedImage image = TestImages.decode(ImageSanitizer.reencode(upload, ImageType.JPEG, 1));
+        BufferedImage image = TestImages.decode(sanitizer.reencode(upload, ImageType.JPEG, 1));
 
         assertThat(image.getWidth()).isEqualTo(width);
         assertThat(image.getHeight()).isEqualTo(height);
@@ -93,7 +101,7 @@ class ImageSanitizerTest {
     void reencode_invalidOrientationValue_keepsThePhotoAsStored() {
         byte[] upload = TestImages.withExif(TestImages.quadrantsJpeg(40, 20), 99);
 
-        BufferedImage image = TestImages.decode(ImageSanitizer.reencode(upload, ImageType.JPEG, 1));
+        BufferedImage image = TestImages.decode(sanitizer.reencode(upload, ImageType.JPEG, 1));
 
         assertThat(image.getWidth()).isEqualTo(40);
         assertThat(colourAt(image, 3, 3)).isEqualTo('R');
@@ -104,10 +112,10 @@ class ImageSanitizerTest {
         byte[] pngMagicThenGarbage = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 0x0D, 'I', 'H'};
         byte[] jpegMagicThenGarbage = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10, 'J', 'F'};
 
-        assertThatThrownBy(() -> ImageSanitizer.reencode(pngMagicThenGarbage, ImageType.PNG, 2))
+        assertThatThrownBy(() -> sanitizer.reencode(pngMagicThenGarbage, ImageType.PNG, 2))
                 .isInstanceOf(UnsupportedImageTypeException.class)
                 .hasMessageContaining("Image 2");
-        assertThatThrownBy(() -> ImageSanitizer.reencode(jpegMagicThenGarbage, ImageType.JPEG, 1))
+        assertThatThrownBy(() -> sanitizer.reencode(jpegMagicThenGarbage, ImageType.JPEG, 1))
                 .isInstanceOf(UnsupportedImageTypeException.class);
     }
 
@@ -116,7 +124,7 @@ class ImageSanitizerTest {
         byte[] png = TestImages.png(64, 64);
         byte[] truncated = Arrays.copyOf(png, png.length / 2);
 
-        assertThatThrownBy(() -> ImageSanitizer.reencode(truncated, ImageType.PNG, 1))
+        assertThatThrownBy(() -> sanitizer.reencode(truncated, ImageType.PNG, 1))
                 .isInstanceOf(UnsupportedImageTypeException.class);
     }
 
@@ -126,11 +134,59 @@ class ImageSanitizerTest {
         byte[] justOver = TestImages.withPngDimensions(TestImages.png(1, 1), 6000, 4001);
         byte[] bomb = TestImages.withPngDimensions(TestImages.png(1, 1), 50_000, 50_000);
 
-        assertThatThrownBy(() -> ImageSanitizer.reencode(justOver, ImageType.PNG, 3))
+        assertThatThrownBy(() -> sanitizer.reencode(justOver, ImageType.PNG, 3))
                 .isInstanceOf(ImageDimensionsTooLargeException.class)
-                .hasMessage("Image 3 has more than 24 megapixels");
-        assertThatThrownBy(() -> ImageSanitizer.reencode(bomb, ImageType.PNG, 1))
+                .hasMessage("Image 3 has too many pixels to process");
+        assertThatThrownBy(() -> sanitizer.reencode(bomb, ImageType.PNG, 1))
                 .isInstanceOf(ImageDimensionsTooLargeException.class);
+    }
+
+    @Test
+    void reencode_sixteenBitImageOverTheMemoryBudget_isRejectedBeforeDecoding() {
+        // 4500 x 4500 is under the pixel cap, but 16-bit RGBA takes 8 bytes a pixel: about 155 MB decoded
+        byte[] deep = TestImages.withPngHeader(TestImages.png(1, 1), 4500, 4500, 16, 6);
+        // the same size at 8 bits a channel fits (about 77 MB), so it gets past the check and fails on the
+        // made-up pixel data instead
+        byte[] shallow = TestImages.withPngHeader(TestImages.png(1, 1), 4500, 4500, 8, 6);
+
+        assertThatThrownBy(() -> sanitizer.reencode(deep, ImageType.PNG, 1))
+                .isInstanceOf(ImageDimensionsTooLargeException.class);
+        assertThatThrownBy(() -> sanitizer.reencode(shallow, ImageType.PNG, 1))
+                .isInstanceOf(UnsupportedImageTypeException.class);
+    }
+
+    /** A permit that leaked on a rejected image would block every later upload once all are gone. */
+    @Test
+    void rejectedImages_giveTheirPermitBack() {
+        byte[] garbage = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 0x0D, 'I', 'H'};
+        byte[] bomb = TestImages.withPngDimensions(TestImages.png(1, 1), 50_000, 50_000);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            for (int i = 0; i < ImageSanitizer.MAX_CONCURRENT + 1; i++) {
+                assertThatThrownBy(() -> sanitizer.reencode(garbage, ImageType.PNG, 1))
+                        .isInstanceOf(UnsupportedImageTypeException.class);
+                assertThatThrownBy(() -> sanitizer.reencode(bomb, ImageType.PNG, 1))
+                        .isInstanceOf(ImageDimensionsTooLargeException.class);
+            }
+            assertThat(sanitizer.reencode(TestImages.png(4, 4), ImageType.PNG, 1)).isNotEmpty();
+        });
+    }
+
+    @Test
+    void sanitize_keepsOrderAndTypes_andNamesTheFailingPosition() {
+        List<ImageUpload> clean = sanitizer.sanitize(List.of(
+                new ImageUpload(TestImages.png(4, 4), ImageType.PNG),
+                new ImageUpload(TestImages.withExif(TestImages.jpeg(4, 4), 1), ImageType.JPEG)));
+
+        assertThat(clean).extracting(ImageUpload::type).containsExactly(ImageType.PNG, ImageType.JPEG);
+        assertThat(TestImages.contains(clean.get(1).content(), TestImages.CAMERA_MAKE)).isFalse();
+
+        byte[] truncated = Arrays.copyOf(TestImages.png(64, 64), 40);
+        assertThatThrownBy(() -> sanitizer.sanitize(List.of(
+                        new ImageUpload(TestImages.png(4, 4), ImageType.PNG),
+                        new ImageUpload(truncated, ImageType.PNG))))
+                .isInstanceOf(UnsupportedImageTypeException.class)
+                .hasMessageContaining("Image 2");
     }
 
     private static Metadata metadataOf(byte[] content) throws Exception {
