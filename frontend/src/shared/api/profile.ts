@@ -14,6 +14,11 @@ export function getPublicUserProfile(username: string): Promise<PublicUserProfil
   return http<PublicUserProfile>(`/api/users/public/${encodeURIComponent(username)}`)
 }
 
+/** Look up a public profile by its stable user ID; deleted or missing users return 404. */
+export function getPublicUserProfileById(id: number): Promise<PublicUserProfile> {
+  return http<PublicUserProfile>(`/api/users/public/id/${id}`)
+}
+
 /*
   Real requests only: no mock store and no seeded people or posts.
 

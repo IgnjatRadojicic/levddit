@@ -42,6 +42,12 @@ public class UserService {
         return new PublicUserProfileDTO(user.getUsername(), user.getFirstName(), user.getLastName(), user.getCreatedAt());
     }
 
+    @Transactional(readOnly = true)
+    public PublicUserProfileDTO getPublicProfileById(Long id) {
+        User user = requireExistingUser(users.findById(id));
+        return new PublicUserProfileDTO(user.getUsername(), user.getFirstName(), user.getLastName(), user.getCreatedAt());
+    }
+
     @Transactional
     public UserProfileDTO updateProfile(Long userId, UpdateUserDTO request) {
         User user = requireProfileUser(users.findUserById(userId));

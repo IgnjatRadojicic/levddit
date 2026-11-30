@@ -39,6 +39,11 @@ public class UserController {
         return userService.getPublicProfile(username);
     }
 
+    @GetMapping("/public/id/{id}")
+    public PublicUserProfileDTO getPublicProfileById(@PathVariable Long id) {
+        return userService.getPublicProfileById(id);
+    }
+
     @PatchMapping("/me")
     public UserProfileDTO updateMe(@AuthenticationPrincipal Jwt jwt,
                                    @Valid @RequestBody UpdateUserDTO request) {

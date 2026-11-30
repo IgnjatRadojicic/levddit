@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { useCurrentUser } from '@/features/users/useCurrentUser'
 import { deactivateCommunity, updateCommunityDescription } from '@/shared/api/communities'
 import type { CommunityDetailResponse } from '@/shared/api/contracts/communities'
+import { getPublicUserProfileById } from '@/shared/api/profile'
+import { isApiError } from '@/shared/api/errors'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { routes } from '@/shared/config/routes'
 import { cn } from '@/shared/lib/cn'
@@ -31,6 +33,10 @@ export interface CommunityHeaderProps {
 export function CommunityHeader({ community, shutDown = false, onDeactivated }: CommunityHeaderProps) {
   const { user } = useCurrentUser()
   const client = useQueryClient()
+  const creator = useQuery({
+    queryKey: queryKeys.profile.publicById(community.creatorId),
+    queryFn: () => getPublicUserProfileById(community.creatorId),
+  })
   const isAdmin = user?.roles.includes('ADMIN') ?? false
   const [editing, setEditing] = useState(false)
   const [description, setDescription] = useState(community.description ?? '')
@@ -126,6 +132,14 @@ export function CommunityHeader({ community, shutDown = false, onDeactivated }: 
               <p className="mt-1 text-label text-muted">
                 {community.memberCount} member{community.memberCount === 1 ? '' : 's'}
                 {shutDown && ' · Shut down'}
+              </p>
+              <p className="mt-1 text-label text-muted">
+                Created by{' '}
+                {creator.isPending ? (
+                  <span role="status" aria-label="Loading creator" className="inline-block h-3 w-20 animate-pulse rounded-sm bg-surface align-middle" />
+                ) : creator.data ? (
+                  <Link to={routes.user(creator.data.username)} className="hover:underline">u/{creator.data.username}</Link>
+                ) : isApiError(creator.error) && creator.error.status === 404 ? '[deleted]' : 'Creator unavailable'}
               </p>
             </>
           )}

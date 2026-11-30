@@ -109,7 +109,7 @@ class CommunityAdminSecurityTest {
     @Test
     void create_asAdmin_isAllowed() throws Exception {
         given(communityService.create(anyString(), nullable(String.class), anyLong()))
-                .willReturn(new CommunityDetailDTO(1L, "backend", "Backend discussion", 0, Instant.now()));
+                .willReturn(new CommunityDetailDTO(1L, "backend", "Backend discussion", 1L, 0, Instant.now()));
 
         mockMvc.perform(post("/api/communities")
                         .with(admin())

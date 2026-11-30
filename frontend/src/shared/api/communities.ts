@@ -26,6 +26,7 @@ function toDetail(c: CommunityRow): CommunityDetailResponse {
   const me = optionalUser()
   return {
     id: c.id,
+    creatorId: c.creatorId,
     name: c.name,
     description: c.description,
     memberCount: memberCount(c),
