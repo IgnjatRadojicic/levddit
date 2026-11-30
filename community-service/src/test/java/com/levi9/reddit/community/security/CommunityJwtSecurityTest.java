@@ -71,6 +71,13 @@ class CommunityJwtSecurityTest {
     }
 
     @Test
+    void myCommunities_withoutToken_isUnauthorized() throws Exception {
+        mockMvc.perform(get("/api/communities/members/me"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(membershipService);
+    }
+
+    @Test
     void membership_withoutToken_isUnauthorized() throws Exception {
         mockMvc.perform(get("/api/communities/backend/members/me"))
                 .andExpect(status().isUnauthorized());

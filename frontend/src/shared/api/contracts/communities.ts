@@ -26,6 +26,9 @@ export interface CommunityMembershipResponse {
   joined: boolean
 }
 
+/** `GET /api/communities/members/me?page=&size=` returns a `PageResponse<CommunityResponse>` of the
+ * caller's joined communities, most recently joined first. Requires a session. */
+
 /** `new`: newest first. `top`: most members. `hot` is not supported by the backend. */
 export type CommunitySort = 'new' | 'top'
 

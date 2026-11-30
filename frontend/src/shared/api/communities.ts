@@ -1,4 +1,4 @@
-import type { PageResponse } from './contracts/common'
+import type { PageParams, PageResponse } from './contracts/common'
 import {
   type CommunityDetailResponse,
   type CommunityListParams,
@@ -52,6 +52,13 @@ export function leaveCommunity(name: string): Promise<void> {
 /** `GET /api/communities/{name}/members/me`: whether the caller has joined; 401 when logged out. */
 export function getCommunityMembership(name: string): Promise<CommunityMembershipResponse> {
   return http<CommunityMembershipResponse>(`${communityPath(name)}/members/me`)
+}
+
+/** `GET /api/communities/members/me`: the caller's joined communities, newest join first; 401 when logged out. */
+export function listMyCommunities(params: PageParams = {}): Promise<PageResponse<CommunityResponse>> {
+  return http<PageResponse<CommunityResponse>>('/api/communities/members/me', {
+    query: { page: params.page, size: params.size },
+  })
 }
 
 /** `PATCH /api/communities/{name}` (ADMIN): the description only; the name never changes. */

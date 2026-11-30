@@ -85,6 +85,16 @@ public class CommunityController {
         return communityService.getCommunity(name);
     }
 
+    @GetMapping("/members/me")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "The caller's joined communities, most recently joined first; active only")
+    public PageDTO<CommunityDTO> myCommunities(
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @AuthenticationPrincipal Jwt jwt) {
+        return membershipService.findMyCommunities(userId(jwt), page, size);
+    }
+
     @PutMapping("/{name}/members/me")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Join a community; calling it twice is harmless")

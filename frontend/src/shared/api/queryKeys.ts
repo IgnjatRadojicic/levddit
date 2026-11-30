@@ -1,4 +1,5 @@
 import type { AdminCommunityFilters, AdminUserFilters } from './admin'
+import type { PageParams } from './contracts/common'
 import type { CommunityListParams } from './contracts/communities'
 import type { PostListParams } from './contracts/posts'
 
@@ -28,6 +29,9 @@ export const queryKeys = {
     adminList: (filters: AdminCommunityFilters) => ['communities', 'admin', filters] as const,
     /** The caller's own membership: one per viewer, never shared between accounts. */
     membership: (name: string, userId: number) => ['communities', 'membership', name.toLowerCase(), userId] as const,
+    /** Prefix for every page of the caller's joined communities; invalidated on join/leave. */
+    mine: ['communities', 'mine'] as const,
+    mineList: (params: PageParams) => ['communities', 'mine', params] as const,
     search: (name: string, limit: number) => ['communities', 'search', name, limit] as const,
     /** Every directory page/filter; invalidating this prefix also refreshes views that are off-screen. */
     lists: ['communities', 'list'] as const,

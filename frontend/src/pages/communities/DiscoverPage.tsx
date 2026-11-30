@@ -1,11 +1,13 @@
 import { useCallback } from 'react'
 import { useSearchParams } from 'react-router'
 import { CommunityListItem } from '@/features/communities/CommunityListItem'
-import { useCommunityDirectory } from '@/features/communities/hooks'
+import { useCommunityDirectory, useMyCommunities } from '@/features/communities/hooks'
 import { useStayOnExistingPage } from '@/features/posts/pastLastPage'
 import { usePosts } from '@/features/posts/hooks'
 import { PostCard, PostCardSkeleton } from '@/features/posts/PostCard'
+import { useCurrentUser } from '@/features/users/useCurrentUser'
 import type { CommunityListParams } from '@/shared/api/contracts/communities'
+import { routes } from '@/shared/config/routes'
 import { cn } from '@/shared/lib/cn'
 import { Pagination } from '@/shared/ui/Pagination'
 import { Select, type SelectOption } from '@/shared/ui/Select'
@@ -21,11 +23,12 @@ const SORT_OPTIONS: readonly SelectOption<'new' | 'top'>[] = [
   { value: 'new', label: 'Newest' },
   { value: 'top', label: 'Most members' },
 ]
-type View = 'all' | 'posts' | 'communities'
+type View = 'all' | 'posts' | 'communities' | 'joined'
 const VIEWS: readonly { value: View; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'posts', label: 'Posts' },
   { value: 'communities', label: 'Communities' },
+  { value: 'joined', label: 'Joined' },
 ]
 
 /** Read one list's page number from the URL; anything invalid means the first page. */
@@ -43,13 +46,14 @@ function pageFromParams(params: URLSearchParams, key: string): number {
  */
 export function DiscoverPage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const { user } = useCurrentUser()
 
   const sort = searchParams.get('sort') === 'top' ? 'top' : 'new'
   const postsPage = pageFromParams(searchParams, POSTS_PAGE)
   const communitiesPage = pageFromParams(searchParams, COMMUNITIES_PAGE)
   const queryName = (searchParams.get('q') ?? '').trim()
   const rawView = searchParams.get('view')
-  const view: View = rawView === 'posts' || rawView === 'communities' ? rawView : 'all'
+  const view: View = rawView === 'posts' || rawView === 'communities' || rawView === 'joined' ? rawView : 'all'
   const searching = queryName !== ''
 
   const setPostsPage = useCallback((next: number) => {
@@ -84,6 +88,12 @@ export function DiscoverPage() {
       const params = new URLSearchParams(prev)
       if (next === 'all') params.delete('view')
       else params.set('view', next)
+      // The joined list has its own ordering and is not a search result: don't carry a query or either page into it.
+      if (next === 'joined') {
+        params.delete('q')
+        params.delete(POSTS_PAGE)
+        params.delete(COMMUNITIES_PAGE)
+      }
       return params
     }, KEEP_SCROLL)
   }
@@ -110,6 +120,11 @@ export function DiscoverPage() {
   const searchCommunities = useCommunityDirectory(searchFilters, searching)
   const discoveryPosts = usePosts({ page: postsPage, size: POSTS_PAGE_SIZE })
   const discoveryCommunities = useCommunityDirectory({ sort, page: communitiesPage, size: COMMUNITIES_PAGE_SIZE })
+  // No request without a session; page 0 shares the sidebar's cache entry.
+  const joined = useMyCommunities(
+    { page: communitiesPage, size: COMMUNITIES_PAGE_SIZE },
+    view === 'joined' && user !== undefined && user !== null,
+  )
 
   const searchEmpty = searching
     && !searchPosts.isPending && !searchCommunities.isPending
@@ -119,7 +134,7 @@ export function DiscoverPage() {
   const discovery = !searching || searchEmpty
 
   const posts = discovery ? discoveryPosts : searchPosts
-  const communities = discovery ? discoveryCommunities : searchCommunities
+  const communities = view === 'joined' ? joined : discovery ? discoveryCommunities : searchCommunities
   // Each list moves back on its own when a filter change leaves it past its last page.
   useStayOnExistingPage(postsPage, posts.data?.totalPages, posts.isPlaceholderData, setPostsPage)
   useStayOnExistingPage(communitiesPage, communities.data?.totalPages, communities.isPlaceholderData, setCommunitiesPage)
@@ -131,7 +146,9 @@ export function DiscoverPage() {
     <section aria-labelledby="discover-title" className="grid gap-5">
       <header>
         <h1 id="discover-title" className="text-h2">Discover</h1>
-        {queryName ? (
+        {view === 'joined' ? (
+          <p className="mt-1 text-small text-muted">The communities you're a member of.</p>
+        ) : queryName ? (
           <p className="mt-1 text-small text-muted">
             {discovery ? `No results for "${queryName}". Explore posts and communities below.` : `Results for "${queryName}".`}{' '}
             <button type="button" onClick={clearQuery} className="cursor-pointer font-medium text-accent underline underline-offset-2">
@@ -201,20 +218,30 @@ export function DiscoverPage() {
         </section>
       )}
 
-      {(view === 'all' || view === 'communities') && (
+      {(view === 'all' || view === 'communities' || view === 'joined') && (
         <section aria-labelledby="discover-communities-title" className="grid gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="discover-communities-title" className="text-h3">Communities</h2>
-            <Select
-              label="Sort communities"
-              id="community-sort"
-              variant="text"
-              value={sort}
-              options={SORT_OPTIONS}
-              onChange={changeSort}
-            />
+            <h2 id="discover-communities-title" className="text-h3">{view === 'joined' ? 'Your communities' : 'Communities'}</h2>
+            {view !== 'joined' && (
+              <Select
+                label="Sort communities"
+                id="community-sort"
+                variant="text"
+                value={sort}
+                options={SORT_OPTIONS}
+                onChange={changeSort}
+              />
+            )}
           </div>
-          {communities.isPending ? (
+          {view === 'joined' && user === null ? (
+            <div className="rounded-lg border border-line bg-bg px-card-pad py-10 text-center">
+              <h3 className="text-h3">Log in to see your communities</h3>
+              <p className="mt-2 text-small text-muted">You need a session to see which communities you've joined.</p>
+              <a href={routes.login} className="mt-4 inline-block text-small font-medium text-accent underline underline-offset-4 hover:no-underline">
+                Log in
+              </a>
+            </div>
+          ) : communities.isPending ? (
             <div aria-busy="true" aria-label="Loading communities" className="grid gap-3">
               {[0, 1, 2].map(i => (
                 <div key={i} className="flex items-center gap-3 rounded-lg border border-line bg-bg p-card-pad">
@@ -225,19 +252,25 @@ export function DiscoverPage() {
             </div>
           ) : communities.error ? (
             <div className="rounded-lg border border-line bg-bg px-card-pad py-10 text-center">
-              <h3 className="text-h3">Couldn't load communities</h3>
+              <h3 className="text-h3">{view === 'joined' ? "Couldn't load your communities" : "Couldn't load communities"}</h3>
               <p className="mt-2 text-small text-muted">Check your connection and try again.</p>
               <button type="button" onClick={() => void communities.refetch()} className="mt-4 cursor-pointer text-small font-medium text-accent underline underline-offset-2">
                 Try again
               </button>
             </div>
           ) : communityResults.length === 0 ? (
-            <p className="rounded-lg border border-line bg-bg px-card-pad py-10 text-center text-small text-muted">No communities found.</p>
+            <p className="rounded-lg border border-line bg-bg px-card-pad py-10 text-center text-small text-muted">
+              {view === 'joined' ? "You haven't joined any communities yet." : 'No communities found.'}
+            </p>
           ) : (
             <>
-              <ul aria-label="Search results: communities" aria-busy={communities.isPlaceholderData} className="grid gap-3">
+              <ul aria-label={view === 'joined' ? 'Your communities' : 'Search results: communities'} aria-busy={communities.isPlaceholderData} className="grid gap-3">
                 {communityResults.map(community => (
-                  <CommunityListItem key={community.name} community={community} />
+                  <CommunityListItem
+                    key={community.name}
+                    community={community}
+                    action={view === 'joined' ? <span className="flex-none text-label font-medium text-accent">Joined</span> : undefined}
+                  />
                 ))}
               </ul>
               <Pagination

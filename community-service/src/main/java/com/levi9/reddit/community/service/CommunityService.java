@@ -156,7 +156,7 @@ public class CommunityService {
                 community.getCreatedAt());
     }
 
-    private static <E, R> PageDTO<R> toPage(Page<E> page, Function<E, R> mapper) {
+    static <E, R> PageDTO<R> toPage(Page<E> page, Function<E, R> mapper) {
         return new PageDTO<>(
                 page.getContent().stream().map(mapper).toList(),
                 page.getNumber(),

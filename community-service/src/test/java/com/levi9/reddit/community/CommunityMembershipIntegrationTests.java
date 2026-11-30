@@ -3,12 +3,16 @@ package com.levi9.reddit.community;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.levi9.reddit.community.dto.CommunityDTO;
+import com.levi9.reddit.community.dto.PageDTO;
 import com.levi9.reddit.community.entity.Community;
+import com.levi9.reddit.community.entity.CommunityMember;
 import com.levi9.reddit.community.entity.CommunityMemberId;
 import com.levi9.reddit.community.exception.CommunityNotFoundException;
 import com.levi9.reddit.community.repository.CommunityMemberRepository;
 import com.levi9.reddit.community.repository.CommunityRepository;
 import com.levi9.reddit.community.service.CommunityMembershipService;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -21,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Real-database checks for membership. These tests are deliberately NOT transactional: the lock and the
@@ -78,6 +83,31 @@ class CommunityMembershipIntegrationTests {
 
         assertThatThrownBy(() -> membershipService.join("archived", 7L))
                 .isInstanceOf(CommunityNotFoundException.class);
+    }
+
+    @Test
+    void myCommunities_skipsInactiveAndOrdersByMostRecentJoin() {
+        Community backend = communityRepository.save(new Community("backend", 1L));
+        Community frontend = communityRepository.save(new Community("frontend", 1L));
+        Community archived = communityRepository.save(new Community("archived", 1L));
+        archived.deactivate();
+        communityRepository.save(archived);
+
+        communityMemberRepository.saveAll(List.of(
+                member(backend.getId(), Instant.parse("2026-01-01T00:00:00Z")),
+                member(frontend.getId(), Instant.parse("2026-02-01T00:00:00Z")),
+                member(archived.getId(), Instant.parse("2026-03-01T00:00:00Z"))));
+
+        PageDTO<CommunityDTO> result = membershipService.findMyCommunities(42L, 0, 10);
+
+        assertThat(result.content()).extracting(CommunityDTO::name).containsExactly("frontend", "backend");
+        assertThat(result.totalElements()).isEqualTo(2);
+    }
+
+    private static CommunityMember member(long communityId, Instant joinedAt) {
+        CommunityMember member = new CommunityMember(new CommunityMemberId(communityId, 42L));
+        ReflectionTestUtils.setField(member, "joinedAt", joinedAt);
+        return member;
     }
 
     @Test
