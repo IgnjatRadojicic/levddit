@@ -19,11 +19,7 @@ export interface CommunityDetailResponse {
   description: string | null
   memberCount: number
   createdAt: Instant
-  /**
-   * Mock only: the backend does not send a membership flag on the detail. The browser asks
-   * `GET /api/communities/{name}/members/me` instead, so this field is never used by the UI.
-   */
-  joined?: boolean
+
 }
 
 /** `GET /api/communities/{name}/members/me`: whether the caller has joined. Requires a session. */
@@ -44,11 +40,7 @@ export interface CommunityListParams extends PageParams {
    * handler by the *presence* of this parameter, so it must be omitted entirely when off.
    */
   inactive?: boolean
-  /**
-   * Mock-only contract gap: the sidebar's "my communities". community-service has no endpoint for
-   * the caller's memberships, so this is ignored by the real request and the sidebar stays hidden.
-   */
-  member?: 'me'
+
 }
 
 /** `POST /api/communities` (ADMIN): `CreateCommunityRequest.java`. */

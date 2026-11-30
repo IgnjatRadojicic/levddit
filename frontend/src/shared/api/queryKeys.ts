@@ -27,8 +27,6 @@ export const queryKeys = {
   communities: {
     all: ['communities'] as const,
     adminList: (filters: AdminCommunityFilters) => ['communities', 'admin', filters] as const,
-    /** The sidebar's list: one per user, so switching accounts never shows the last one's. */
-    mine: (userId: number) => ['communities', 'mine', userId] as const,
     /** The caller's own membership: one per viewer, never shared between accounts. */
     membership: (name: string, userId: number) => ['communities', 'membership', name.toLowerCase(), userId] as const,
     search: (name: string, limit: number) => ['communities', 'search', name, limit] as const,

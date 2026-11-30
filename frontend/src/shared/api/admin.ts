@@ -79,8 +79,8 @@ export const adminApi = {
   communities: ({ status, ...filters }: AdminCommunityFilters) => http<PageResponse<AdminCommunity>>('/api/communities', {
     query: { ...filters, inactive: status === 'active' ? 'false' : status === 'inactive' ? 'true' : 'all' },
   }),
-  community: (name: string) => http<Omit<CommunityDetailResponse, 'joined'>>(communityPath(name)),
-  createCommunity: (body: CreateCommunityRequest) => http<Omit<CommunityDetailResponse, 'joined'>>('/api/communities', { method: 'POST', body }),
+  community: (name: string) => http<CommunityDetailResponse>(communityPath(name)),
+  createCommunity: (body: CreateCommunityRequest) => http<CommunityDetailResponse>('/api/communities', { method: 'POST', body }),
   editCommunity: (name: string, description: string) => http<void>(communityPath(name), { method: 'PATCH', body: { description } }),
   deactivateCommunity: (name: string) => http<void>(communityPath(name), { method: 'DELETE' }),
   reactivateCommunity: (name: string) => http<void>(`${communityPath(name)}/reactivate`, { method: 'POST' }),
