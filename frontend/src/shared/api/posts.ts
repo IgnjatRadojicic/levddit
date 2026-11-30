@@ -16,7 +16,7 @@ import { handle, newestFirst } from './mock/server'
 
 /*
   post-service, /api/posts/** and /api/comments/**. The reads (`listPosts`, `getPost`, `listComments`), creating,
-  editing and removing a post are real requests. Post votes have no endpoint yet, so `votePost` and `unvotePost` send nothing.
+  editing and removing a post, and creating and removing comments are real requests. Post votes have no endpoint yet, so `votePost` and `unvotePost` send nothing.
   Everything else is still mocked: it
   answers from the in-memory data with the service's rules (docs/data-model.md, the endpoints doc).
   Replace each body with a request when the backend is up; the signatures stay.
@@ -25,33 +25,14 @@ import { handle, newestFirst } from './mock/server'
 // The mocked comments' length limit, as post-service's PostLimits.CONTENT_MAX.
 const CONTENT_MAX = 40_000
 
-function livePost(id: number): PostRow {
-  const post = db.posts.find(p => p.id === id && !p.removedAt)
-  if (!post) throw new ApiError({ status: 404, title: 'Not Found', detail: `Post not found: ${id}` })
-  return post
-}
-
 function liveComment(id: number): CommentRow {
   const comment = db.comments.find(c => c.id === id && !c.removedAt)
   if (!comment) throw new ApiError({ status: 404, title: 'Not Found', detail: `Comment not found: ${id}` })
   return comment
 }
 
-/** Posting and commenting need membership in the community (post-service asks community-service). */
-function requireMember(user: UserRow, communityId: number): void {
-  const community = db.communities.find(c => c.id === communityId && c.isActive)
-  if (!community) throw new ApiError({ status: 404, title: 'Not Found', detail: `Community not found: ${communityId}` })
-  if (!db.members.some(m => m.communityId === communityId && m.userId === user.id)) {
-    throw new ApiError({ status: 403, title: 'Forbidden', detail: 'Join the community first' })
-  }
-}
-
 function requireAuthor(user: UserRow, authorId: number): void {
   if (user.id !== authorId) throw new ApiError({ status: 403, title: 'Forbidden', detail: 'Only the author can do this' })
-}
-
-function requireAuthorOrAdmin(user: UserRow, authorId: number): void {
-  if (user.id !== authorId && user.role !== 'ADMIN') throw new ApiError({ status: 403, title: 'Forbidden', detail: 'Only the author or an admin can do this' })
 }
 
 function checkVote(value: VoteValue): void {
@@ -178,28 +159,7 @@ export function listComments(postId: number, { page, size }: PageParams = {}): P
 
 /** `POST /api/posts/{id}/comments`: members of the post's community only; 201 with the comment. */
 export function createComment(postId: number, request: CommentRequest): Promise<CommentResponse> {
-  return handle(() => {
-    const me = requireUser()
-    const content = notBlank('content', request.content, CONTENT_MAX)
-    const post = livePost(postId)
-    requireMember(me, post.communityId)
-    const at = now()
-    const row: CommentRow = {
-      id: db.nextId.comment++,
-      postId,
-      authorId: me.id,
-      authorUsername: me.username,
-      content,
-      score: 0,
-      createdAt: at,
-      updatedAt: at,
-      removedAt: null,
-      removedBy: null,
-    }
-    db.comments.push(row)
-    post.commentCount += 1
-    return toComment(row)
-  })
+  return http<CommentResponse>(`/api/posts/${postId}/comments`, { method: 'POST', body: request })
 }
 
 /** `PATCH /api/comments/{id}`: the author only. 404 if removed. */
@@ -216,15 +176,7 @@ export function updateComment(id: number, request: CommentRequest): Promise<Comm
 
 /** `DELETE /api/comments/{id}`: the author or an admin. Soft, and the post's comment count drops. */
 export function removeComment(id: number): Promise<void> {
-  return handle(() => {
-    const me = requireUser()
-    const comment = liveComment(id)
-    requireAuthorOrAdmin(me, comment.authorId)
-    comment.removedAt = now()
-    comment.removedBy = me.id
-    const post = db.posts.find(p => p.id === comment.postId)
-    if (post) post.commentCount -= 1
-  })
+  return http<void>(`/api/comments/${id}`, { method: 'DELETE' })
 }
 
 /** `PUT /api/comments/{id}/vote`: 422 on your own comment. */

@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { CreatePostRequest, PostListParams, UpdatePostRequest } from '@/shared/api/contracts/posts'
-import { createPost, getPost, listComments, listPosts, removePost, updatePost } from '@/shared/api/posts'
+import type { CommentRequest, CreatePostRequest, PostListParams, UpdatePostRequest } from '@/shared/api/contracts/posts'
+import { createComment, createPost, getPost, listComments, listPosts, removeComment, removePost, updatePost } from '@/shared/api/posts'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue'
 
@@ -47,6 +47,28 @@ export function useComments(postId: number, page: number, size = 20) {
     queryFn: () => listComments(postId, { page, size }),
     placeholderData: keepPreviousData,
   })
+}
+
+/** Refresh all views that can contain the post's comment count or its comments. */
+function useRefreshComments() {
+  const client = useQueryClient()
+  return () => {
+    void client.invalidateQueries({ queryKey: queryKeys.posts.all })
+    void client.invalidateQueries({ queryKey: queryKeys.profile.overview })
+    void client.invalidateQueries({ queryKey: ['profile', 'public'] })
+    void client.invalidateQueries({ queryKey: queryKeys.admin.posts })
+    void client.invalidateQueries({ queryKey: ['admin', 'comments'] })
+  }
+}
+
+export function useCreateComment(postId: number) {
+  const refresh = useRefreshComments()
+  return useMutation({ mutationFn: (request: CommentRequest) => createComment(postId, request), onSuccess: refresh })
+}
+
+export function useRemoveComment() {
+  const refresh = useRefreshComments()
+  return useMutation({ mutationFn: (id: number) => removeComment(id), onSuccess: refresh })
 }
 
 /** Saves a new title and content. The post page shows the answer at once; feeds load again when next shown. */

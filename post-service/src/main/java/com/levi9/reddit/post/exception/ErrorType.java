@@ -6,6 +6,8 @@ package com.levi9.reddit.post.exception;
  */
 public enum ErrorType {
     POST_NOT_FOUND,
+    COMMENT_NOT_FOUND,
+    COMMENT_REMOVAL_FORBIDDEN,
     NOT_POST_AUTHOR,
     SELF_VOTE,
     INVALID_VOTE,

@@ -155,7 +155,7 @@ public class PostQueryService {
             throw new PostNotFoundException(postId);
         }
         Page<Comment> result = comments.findByPostIdAndRemovedAtIsNull(postId, PageRequest.of(page, size, NEWEST_FIRST));
-        return toPage(result, PostQueryService::toResponse);
+        return toPage(result, CommentMapper::toResponse);
     }
 
     private static <E, R> PageDTO<R> toPage(Page<E> page, Function<E, R> mapper) {
@@ -167,14 +167,4 @@ public class PostQueryService {
                 page.getTotalPages());
     }
 
-    private static CommentDTO toResponse(Comment comment) {
-        return new CommentDTO(
-                comment.getId(),
-                comment.getPostId(),
-                comment.getAuthorId(),
-                comment.getAuthorUsername(),
-                comment.getContent(),
-                comment.getScore(),
-                comment.getCreatedAt());
-    }
 }
