@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { MessageSquare } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import type { PostResponse } from '@/shared/api/contracts/posts'
@@ -12,10 +12,12 @@ export interface PostCardProps {
   /** Leave out the community, for a list that already sits inside one. */
   hideCommunity?: boolean
   className?: string
+  /** Additional controls displayed beneath the usual feed actions. */
+  moderationActions?: ReactNode
 }
 
 /** One post in a feed: where and who from, the title (a link to the post), a short preview, its images, then actions. */
-export function PostCard({ post, hideCommunity = false, className }: PostCardProps) {
+export function PostCard({ post, hideCommunity = false, className, moderationActions }: PostCardProps) {
   const navigate = useNavigate()
   const titleId = `post-${post.id}-title`
 
@@ -59,6 +61,7 @@ export function PostCard({ post, hideCommunity = false, className }: PostCardPro
         <CommentCount postId={post.id} count={post.commentCount} />
         <ShareButton postId={post.id} />
       </footer>
+      {moderationActions}
     </article>
   )
 }
