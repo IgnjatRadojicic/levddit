@@ -103,6 +103,22 @@ describe('post reads (real API)', () => {
     await listComments(42, { page: 1, size: 10 })
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts/42/comments?page=1&size=10')
   })
+
+  it('creates a comment with JSON and the CSRF token', async () => {
+    vi.stubGlobal('document', { cookie: 'XSRF-TOKEN=gateway-token' })
+    await createComment(42, { content: 'Hello' })
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe('/api/posts/42/comments')
+    expect(init).toMatchObject({ method: 'POST', body: JSON.stringify({ content: 'Hello' }) })
+    expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('gateway-token')
+  })
+
+  it('removes a comment and accepts a 204', async () => {
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }))
+    await expect(removeComment(7)).resolves.toBeUndefined()
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/comments/7')
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'DELETE' })
+  })
 })
 
 /** A post as the mock holds it, for the mocked writes below (reads are real requests now). */
@@ -132,22 +148,9 @@ describe('votes', () => {
   })
 
   it('refuses a vote on your own comment with 422', async () => {
-    const mine = await createComment(1, { content: 'Mine' })
-    expect(await statusOf(voteComment(mine.id, 1))).toBe(422)
-  })
-})
-
-describe('comments', () => {
-  it('keeps the post comment count in step', async () => {
-    const before = stored(1).commentCount
-    const comment = await createComment(1, { content: 'Hello' })
-    expect(stored(1).commentCount).toBe(before + 1)
-    await removeComment(comment.id)
-    expect(stored(1).commentCount).toBe(before)
-  })
-
-  it('needs membership in the post community', async () => {
-    expect(await statusOf(createComment(7, { content: 'devops is not joined' }))).toBe(403)
+    db.comments.push({ id: 9999, postId: 1, authorId: 1, authorUsername: 'demo_user', content: 'Mine', score: 0,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), removedAt: null, removedBy: null })
+    expect(await statusOf(voteComment(9999, 1))).toBe(422)
   })
 })
 

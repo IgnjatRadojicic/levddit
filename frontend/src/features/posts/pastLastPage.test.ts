@@ -10,6 +10,7 @@ describe('pastLastPage', () => {
   it('stays on a page that exists, and when there is nothing to page through', () => {
     expect(pastLastPage(2, 3, false)).toBeNull()
     expect(pastLastPage(0, 0, false)).toBeNull()
+    expect(pastLastPage(2, 0, false)).toBe(0)
     expect(pastLastPage(4, undefined, false)).toBeNull()
   })
 
