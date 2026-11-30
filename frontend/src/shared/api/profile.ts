@@ -4,8 +4,6 @@ import { http } from './http'
 
 /** A public profile excludes the account's email and other private details. */
 export interface PublicUserProfile {
-  /** The id posts carry as `authorId`: lists this user's posts (`GET /api/posts?authorId=`). */
-  id: number
   username: string
   firstName: string
   lastName: string

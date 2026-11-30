@@ -9,6 +9,7 @@ const query = vi.hoisted(() => ({
   /** What the posts list under the profile gets. */
   posts: {} as Record<string, unknown>,
   keys: [] as unknown[],
+  postKeys: [] as unknown[],
 }))
 
 // One fake for every query on the page: the profile, its posts list, and who is logged in (for the vote arrows).
@@ -19,7 +20,7 @@ vi.mock('@tanstack/react-query', () => ({
   useQuery: (options: { queryKey: readonly unknown[] }) => {
     const [kind] = options.queryKey
     if (kind === 'me') return { data: null, isPending: false }
-    if (kind === 'posts') return query.posts
+    if (kind === 'posts') { query.postKeys.push(options.queryKey); return query.posts }
     query.keys.push(options.queryKey)
     return query.result
   },
@@ -33,18 +34,18 @@ function render(username = 'ana') {
   )
 }
 
-beforeEach(() => { query.result = {}; query.posts = { isPending: true }; query.keys = [] })
+beforeEach(() => { query.result = {}; query.posts = { isPending: true }; query.keys = []; query.postKeys = [] })
 
 describe('PublicProfilePage', () => {
   it('shows the loaded public identity', () => {
-    query.result = { data: { id: 5, username: 'ana', firstName: 'Ana', lastName: 'Jovanovic', createdAt: '2026-01-01T00:00:00Z' } }
+    query.result = { data: { username: 'ana', firstName: 'Ana', lastName: 'Jovanovic', createdAt: '2026-01-01T00:00:00Z' } }
     const html = render()
     expect(html).toContain('Ana Jovanovic')
     expect(html).toContain('u/ana')
   })
 
   it('lists the user\'s posts under the profile, or says there are none', () => {
-    query.result = { data: { id: 5, username: 'ana', firstName: 'Ana', lastName: 'Jovanovic', createdAt: '2026-01-01T00:00:00Z' } }
+    query.result = { data: { username: 'ana', firstName: 'Ana', lastName: 'Jovanovic', createdAt: '2026-01-01T00:00:00Z' } }
     query.posts = {
       data: {
         content: [{
@@ -63,9 +64,17 @@ describe('PublicProfilePage', () => {
     expect(render()).toContain('u/ana hasn&#x27;t posted yet.')
   })
 
-  it('shows a loading state', () => {
+  it('asks for the posts by username while the profile is still loading', () => {
     query.result = { isPending: true }
-    expect(render()).toContain('aria-label="Loading profile"')
+    const html = render('Ana')
+    expect(html).toContain('aria-label="Loading profile"')
+    expect(html).toContain('aria-label="Loading posts"')
+    expect(query.postKeys).toEqual([['posts', 'list', { communityId: undefined, authorUsername: 'Ana', page: 0, size: 20 }]])
+  })
+
+  it('shows no posts for a missing user', () => {
+    query.result = { error: new ApiError({ status: 404, title: 'Not Found' }) }
+    expect(render()).not.toContain('Posts by')
   })
 
   it('shows an unavailable message and home link for a missing user', () => {

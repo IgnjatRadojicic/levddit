@@ -12,8 +12,8 @@ const scrollToTop = () => window.scrollTo({ top: 0 })
 export interface PostFeedProps {
   /** Only this community's posts; all of them when left out. */
   communityId?: number
-  /** Only this user's posts. post-service takes it on its own, never together with communityId. */
-  authorId?: number
+  /** Only this user's posts, by username. post-service takes it on its own, never together with communityId. */
+  authorUsername?: string
   /** Inside a community the card doesn't repeat its name. */
   hideCommunity?: boolean
   /** What the empty state says, e.g. "No posts in l/frontend yet." */
@@ -25,9 +25,9 @@ export interface PostFeedProps {
  * Posts, newest first, a page at a time. The page lives in the URL (`?page=2` is the third), so it survives
  * back/forward and can be shared.
  */
-export function PostFeed({ communityId, authorId, hideCommunity = false, emptyText = 'No posts yet.', label }: PostFeedProps) {
+export function PostFeed({ communityId, authorUsername, hideCommunity = false, emptyText = 'No posts yet.', label }: PostFeedProps) {
   const [page, setPage] = useUrlPage(scrollToTop)
-  const { data, error, isPending, isPlaceholderData, refetch } = usePosts({ communityId, authorId, page, size: PAGE_SIZE })
+  const { data, error, isPending, isPlaceholderData, refetch } = usePosts({ communityId, authorUsername, page, size: PAGE_SIZE })
   // A shared link can point past the last page (posts were removed since): move to the last one.
   useStayOnExistingPage(page, data?.totalPages, isPlaceholderData, setPage)
 
