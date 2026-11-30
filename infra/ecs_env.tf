@@ -46,7 +46,8 @@ locals {
       APP_JWT_KEY_ID = var.jwt_key_id
     })
     community-service = merge(local.common_env, {
-      AUTH_JWKS_URI = local.jwks_uri
+      AUTH_JWKS_URI    = local.jwks_uri
+      POST_SERVICE_URL = "http://post-service:8083"
     })
     post-service = merge(local.common_env, {
       AUTH_JWKS_URI = local.jwks_uri

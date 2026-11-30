@@ -13,8 +13,10 @@ import static org.mockito.Mockito.when;
 import com.levi9.reddit.post.client.CommunityDirectory;
 import com.levi9.reddit.post.dto.CreatePostDTO;
 import com.levi9.reddit.post.entity.Actor;
+import com.levi9.reddit.post.entity.CommunityPostBarrier;
 import com.levi9.reddit.post.entity.Post;
 import com.levi9.reddit.post.exception.CommunityServiceUnavailableException;
+import com.levi9.reddit.post.repository.CommunityPostBarrierRepository;
 import com.levi9.reddit.post.repository.PostRepository;
 import com.levi9.reddit.post.storage.ImageStorage;
 import java.net.ConnectException;
@@ -56,6 +58,9 @@ class PostCreateTransactionTest {
     private PostRepository posts;
 
     @Autowired
+    private CommunityPostBarrierRepository barriers;
+
+    @Autowired
     private CountingTransactionManager transactions;
 
     /** Whether a transaction was active at each community check, in call order. */
@@ -63,9 +68,10 @@ class PostCreateTransactionTest {
 
     @BeforeEach
     void memberOfActiveCommunity() {
-        reset(communities, posts);
+        reset(communities, posts, barriers);
         transactions.begun = 0;
         transactionDuringCheck.clear();
+        when(barriers.findById(anyLong())).thenReturn(Optional.of(new CommunityPostBarrier(7L)));
         when(communities.findActiveName(anyLong())).thenAnswer(call -> recordCheck(Optional.of("java")));
         when(communities.isMember(anyLong(), anyLong())).thenAnswer(call -> recordCheck(true));
         when(posts.save(any(Post.class))).thenAnswer(call -> {
@@ -118,6 +124,11 @@ class PostCreateTransactionTest {
         @Bean
         PostRepository postRepository() {
             return mock(PostRepository.class);
+        }
+
+        @Bean
+        CommunityPostBarrierRepository communityPostBarrierRepository() {
+            return mock(CommunityPostBarrierRepository.class);
         }
 
         @Bean

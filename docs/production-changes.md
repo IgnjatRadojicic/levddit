@@ -149,6 +149,10 @@ Add an entry whenever you introduce a local-only shortcut. Each entry says what 
 - Shutting a community down calls post-service's `POST /internal/posts/communities/{id}/remove` with the acting admin's
   id in `X-Actor-Id`. post-service soft-removes the community's posts, so they disappear from every feed. No answer,
   a timeout or a 5xx is a 503 `POST_SERVICE_UNAVAILABLE`: the shutdown rolls back and nothing is half-deleted.
+- post-service persists a per-community barrier (`community_post_barriers`, Flyway `V4`) in the same transaction as the
+  bulk removal. Post creation locks that row inside its own write transaction, so a request that passed the
+  community checks before the shutdown either commits before the removal (and is removed with the rest) or is
+  rejected with 422 `COMMUNITY_UNAVAILABLE`. No post can be inserted after the removal has committed.
 - **Local:** `docker-compose.yml` sets `POST_SERVICE_URL=http://post-service:8083`; the dev profile falls back to
   `http://localhost:8083`. community-service does **not** depend on post-service at startup (that would be a cycle).
 - **Production:**

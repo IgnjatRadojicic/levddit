@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.levi9.reddit.post.entity.Post;
 import com.levi9.reddit.post.entity.PostImage;
+import com.levi9.reddit.post.repository.CommunityPostBarrierRepository;
 import com.levi9.reddit.post.repository.PostRepository;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -40,6 +41,9 @@ class PostCommunityRemovalIntegrationTests {
     private PostRepository postRepository;
 
     @Autowired
+    private CommunityPostBarrierRepository barriers;
+
+    @Autowired
     private EntityManager entityManager;
 
     @Test
@@ -60,6 +64,8 @@ class PostCommunityRemovalIntegrationTests {
                         .header("X-Actor-Id", ADMIN))
                 .andExpect(status().isNoContent());
 
+        assertThat(barriers.findById(TARGET_COMMUNITY).orElseThrow().isClosed()).isTrue();
+        assertThat(barriers.findById(TARGET_COMMUNITY).orElseThrow().getClosedBy()).isEqualTo(ADMIN);
         assertThat(reload(first.getId()).getRemovedBy()).isEqualTo(ADMIN);
         assertThat(reload(first.getId()).getRemovedAt()).isNotNull();
         assertThat(reload(second.getId()).getRemovedAt()).isNotNull();
