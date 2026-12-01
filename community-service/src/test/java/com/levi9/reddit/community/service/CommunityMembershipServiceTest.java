@@ -110,7 +110,7 @@ class CommunityMembershipServiceTest {
         PageDTO<CommunityDTO> result = service.findMyCommunities(USER_ID, 1, 2);
 
         assertThat(result.content()).containsExactly(
-                new CommunityDTO("frontend", 12), new CommunityDTO("backend", 3));
+                new CommunityDTO("frontend", 12, true), new CommunityDTO("backend", 3, true));
         assertThat(result.page()).isEqualTo(1);
         assertThat(result.size()).isEqualTo(2);
         assertThat(result.totalElements()).isEqualTo(7);

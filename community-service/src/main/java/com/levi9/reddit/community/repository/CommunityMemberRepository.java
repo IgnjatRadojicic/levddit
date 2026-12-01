@@ -3,6 +3,8 @@ package com.levi9.reddit.community.repository;
 import com.levi9.reddit.community.entity.Community;
 import com.levi9.reddit.community.entity.CommunityMember;
 import com.levi9.reddit.community.entity.CommunityMemberId;
+import java.util.Collection;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,4 +25,12 @@ public interface CommunityMemberRepository extends JpaRepository<CommunityMember
             order by m.joinedAt desc, c.name asc
             """)
     Page<Community> findJoinedCommunities(@Param("userId") long userId, Pageable pageable);
+
+    /** Which of these communities the user has joined: one query for a whole page instead of one per row. */
+    @Query("""
+            select m.id.communityId from CommunityMember m
+            where m.id.userId = :userId and m.id.communityId in :communityIds
+            """)
+    Set<Long> findJoinedCommunityIds(@Param("userId") long userId,
+                                     @Param("communityIds") Collection<Long> communityIds);
 }

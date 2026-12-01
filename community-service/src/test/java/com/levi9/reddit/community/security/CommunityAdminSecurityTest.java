@@ -109,7 +109,7 @@ class CommunityAdminSecurityTest {
     @Test
     void create_asAdmin_isAllowed() throws Exception {
         given(communityService.create(anyString(), nullable(String.class), anyLong()))
-                .willReturn(new CommunityDetailDTO(1L, "backend", "Backend discussion", 0, Instant.now()));
+                .willReturn(new CommunityDetailDTO(1L, "backend", "Backend discussion", 1L, 0, Instant.now(), false));
 
         mockMvc.perform(post("/api/communities")
                         .with(admin())
@@ -148,7 +148,7 @@ class CommunityAdminSecurityTest {
 
     @Test
     void readsStayPublic() throws Exception {
-        given(communityService.findCommunities(CommunitySort.NEW, null, 0, 20))
+        given(communityService.findCommunities(CommunitySort.NEW, null, 0, 20, null))
                 .willReturn(new PageDTO<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/api/communities"))

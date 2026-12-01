@@ -76,7 +76,7 @@ spring:
             - id: post-service
               uri: ${POST_SERVICE_URL:http://localhost:8083}
               predicates:
-                - Path=/api/posts/**,/api/comments/**
+                - Path=/api/posts/**,/api/comments/**,/api/karma/**
               filters:
                 - RemoveRequestHeader=Authorization
                 - RemoveRequestHeader=Cookie

@@ -26,10 +26,10 @@ function Location() {
   return <output data-testid="location">{location.pathname}</output>
 }
 
-function render(images = post.images) {
+function render(images = post.images, overrides: Partial<PostResponse> = {}) {
   act(() => root.render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/feed']}><PostCard post={{ ...post, images }} /><Location /></MemoryRouter>
+      <MemoryRouter initialEntries={['/feed']}><PostCard post={{ ...post, ...overrides, images }} /><Location /></MemoryRouter>
     </QueryClientProvider>,
   ))
 }
@@ -95,14 +95,32 @@ describe('PostCard interactions', () => {
   })
 
   it('keeps vote and share interactions on the feed', async () => {
-    render()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    render(undefined, { myVote: null })
     await act(async () => {
       click(labelled('Upvote'))
       click([...container.querySelectorAll('button')].find(button => button.textContent === 'Share')!)
     })
     expect(location()).toBe('/feed')
     expect(votePost).toHaveBeenCalledWith(7, 1)
+    // The accepted vote refreshes the post and the feeds instead of writing a half-updated post into the cache.
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.posts.all })
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${window.location.origin}/posts/7`)
+  })
+
+  it('refreshes after a failed vote too, in case an earlier click was accepted', async () => {
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    vi.mocked(votePost).mockRejectedValueOnce(new Error('network'))
+    render(undefined, { myVote: null })
+    await act(async () => { click(labelled('Upvote')) })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.posts.all })
+  })
+
+  it('follows a vote that the server reports after a refetch', () => {
+    render(undefined, { myVote: null })
+    expect(labelled('Upvote').getAttribute('aria-pressed')).toBe('false')
+    render(undefined, { myVote: 1 })
+    expect(labelled('Upvote').getAttribute('aria-pressed')).toBe('true')
   })
 
   it('opens a modal image and restores focus and scroll state on close', () => {

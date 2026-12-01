@@ -8,11 +8,14 @@ const query = vi.hoisted(() => ({
   result: {} as Record<string, unknown>,
   /** What the posts list under the profile gets. */
   posts: {} as Record<string, unknown>,
+  /** What the karma next to the username gets. */
+  karma: {} as Record<string, unknown>,
+  karmaKeys: [] as unknown[],
   keys: [] as unknown[],
   postKeys: [] as unknown[],
 }))
 
-// One fake for every query on the page: the profile, its posts list, and who is logged in (for the vote arrows).
+// One fake for every query on the page: the profile, its karma, its posts list, and who is logged in (for the vote arrows).
 vi.mock('@tanstack/react-query', () => ({
   keepPreviousData: undefined,
   useMutation: () => ({}),
@@ -21,6 +24,7 @@ vi.mock('@tanstack/react-query', () => ({
     const [kind] = options.queryKey
     if (kind === 'me') return { data: null, isPending: false }
     if (kind === 'posts') { query.postKeys.push(options.queryKey); return query.posts }
+    if (kind === 'profile' && options.queryKey[1] === 'karma') { query.karmaKeys.push(options.queryKey); return query.karma }
     query.keys.push(options.queryKey)
     return query.result
   },
@@ -34,7 +38,10 @@ function render(username = 'ana') {
   )
 }
 
-beforeEach(() => { query.result = {}; query.posts = { isPending: true }; query.keys = []; query.postKeys = [] })
+beforeEach(() => {
+  query.result = {}; query.posts = { isPending: true }; query.karma = { isPending: true }
+  query.keys = []; query.postKeys = []; query.karmaKeys = []
+})
 
 describe('PublicProfilePage', () => {
   it('shows the loaded public identity', () => {
@@ -42,6 +49,22 @@ describe('PublicProfilePage', () => {
     const html = render()
     expect(html).toContain('Ana Jovanovic')
     expect(html).toContain('u/ana')
+  })
+
+  it('shows karma next to the username, asked for by the address\'s username', () => {
+    query.result = { data: { username: 'ana', firstName: 'Ana', lastName: 'Jovanovic', createdAt: '2026-01-01T00:00:00Z' } }
+    query.karma = { data: { username: 'Ana', postKarma: 7, commentKarma: 5, karma: 12 }, isPending: false }
+    const html = render('Ana')
+    expect(html).toContain('12 karma')
+    expect(query.karmaKeys).toContainEqual(['profile', 'karma', 'ana'])
+  })
+
+  it('still shows the profile when karma fails', () => {
+    query.result = { data: { username: 'ana', firstName: 'Ana', lastName: 'Jovanovic', createdAt: '2026-01-01T00:00:00Z' } }
+    query.karma = { error: new Error('failed'), isPending: false }
+    const html = render()
+    expect(html).toContain('Ana Jovanovic')
+    expect(html).not.toContain('karma')
   })
 
   it('lists the user\'s posts under the profile, or says there are none', () => {

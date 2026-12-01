@@ -46,15 +46,16 @@ public class CommunityController {
     private final CommunityMembershipService membershipService;
 
     @GetMapping
-    @Operation(summary = "Active communities, paginated; each item has only its name and member count")
+    @Operation(summary = "Active communities, paginated; each item has its name, member count and whether the caller joined")
     public PageDTO<CommunityDTO> findCommunities(
             @RequestParam(defaultValue = "new")
             @Pattern(regexp = "(?i)new|top", message = "sort must be new or top") String sort,
             @RequestParam(required = false) @Size(max = 50) String name,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @AuthenticationPrincipal Jwt jwt) {
         return communityService.findCommunities(
-                CommunitySort.valueOf(sort.toUpperCase(Locale.ROOT)), name, page, size);
+                CommunitySort.valueOf(sort.toUpperCase(Locale.ROOT)), name, page, size, viewerId(jwt));
     }
 
     /** The presence of {@code inactive} selects this ADMIN handler: true, false, or all. */
@@ -79,10 +80,16 @@ public class CommunityController {
         return Long.parseLong(subject);
     }
 
+    /** Public routes serve visitors too: without a session there is no token and the viewer is null. */
+    private static Long viewerId(Jwt jwt) {
+        return jwt == null ? null : userId(jwt);
+    }
+
     @GetMapping("/{name}")
-    @Operation(summary = "A single community with all its details; 404 if it doesn't exist or is inactive")
-    public CommunityDetailDTO getCommunity(@PathVariable @Size(max = 50) String name) {
-        return communityService.getCommunity(name);
+    @Operation(summary = "A single community with all its details and whether the caller joined; 404 if it doesn't exist or is inactive")
+    public CommunityDetailDTO getCommunity(@PathVariable @Size(max = 50) String name,
+                                           @AuthenticationPrincipal Jwt jwt) {
+        return communityService.getCommunity(name, viewerId(jwt));
     }
 
     @GetMapping("/members/me")
