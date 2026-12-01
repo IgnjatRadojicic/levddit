@@ -28,8 +28,12 @@ services:
     environment:
       <<: *db-env
       SPRING_PROFILES_ACTIVE: dev   # local shortcuts (generated JWT key, local client secret): application-dev.yml
+      NOTIFICATION_QUEUE_NAME: ${NOTIFICATION_QUEUE_NAME:-notification-events}
+      APP_SQS_ENDPOINT: http://moto:5000
     depends_on:
       postgres:
+        condition: service_healthy
+      moto:
         condition: service_healthy
 
   community-service:
@@ -45,8 +49,21 @@ services:
 
   moto:
     image: motoserver/moto:5.2.5
+    entrypoint: ["/bin/sh", "/opt/moto-entrypoint.sh"]
+    environment:
+      NOTIFICATION_QUEUE_NAME: ${NOTIFICATION_QUEUE_NAME:-notification-events}
+      NOTIFICATION_DLQ_NAME: ${NOTIFICATION_DLQ_NAME:-notification-events-dlq}
     ports:
       - "5000:5000"
+    volumes:
+      - ./docker/moto/moto-entrypoint.sh:/opt/moto-entrypoint.sh:ro
+      - ./docker/moto/init-sqs.py:/opt/init-sqs.py:ro
+      - ./docker/moto/healthcheck-sqs.py:/opt/healthcheck-sqs.py:ro
+    healthcheck:
+      test: ["CMD", "python", "/opt/healthcheck-sqs.py"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   post-service:
     build: ./post-service
@@ -55,12 +72,14 @@ services:
       SPRING_PROFILES_ACTIVE: dev
       AUTH_JWKS_URI: http://auth-service:8081/oauth2/jwks   # where the public key comes from
       APP_S3_ENDPOINT: http://moto:5000   # Moto, a fake S3; local only
+      NOTIFICATION_QUEUE_NAME: ${NOTIFICATION_QUEUE_NAME:-notification-events}
+      APP_SQS_ENDPOINT: http://moto:5000
       COMMUNITY_SERVICE_URL: http://community-service:8082   # /internal community and membership checks
     depends_on:
       postgres:
         condition: service_healthy
       moto:
-        condition: service_started
+        condition: service_healthy
       community-service:
         condition: service_started
 
@@ -70,8 +89,12 @@ services:
       <<: *db-env
       SPRING_PROFILES_ACTIVE: dev
       AUTH_JWKS_URI: http://auth-service:8081/oauth2/jwks
+      NOTIFICATION_QUEUE_NAME: ${NOTIFICATION_QUEUE_NAME:-notification-events}
+      APP_SQS_ENDPOINT: http://moto:5000
     depends_on:
       postgres:
+        condition: service_healthy
+      moto:
         condition: service_healthy
 
   gateway:

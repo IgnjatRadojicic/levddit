@@ -85,7 +85,9 @@ flowchart LR
 - **community-service** handles communities and memberships.
 - **post-service** handles posts, comments and votes, and stores post images in S3.
 - **notification-service** is an integrated skeleton on port 8084, with JWT security, health checks and its own
-  `notification` schema. Notification endpoints, event delivery and UI are not implemented yet.
+  `notification` schema. Local Moto provisions the notification SQS queue and dead-letter queue. Auth and post
+  services have event envelope and after-commit publisher helpers; event call sites, consumption, endpoints and UI
+  are not implemented yet.
 - **Each service owns its own schema.** When data belongs to another service, it is stored
   only as an ID. No cross-schema joins.
 
@@ -261,6 +263,12 @@ Requires Docker. For the backend checks without Docker Compose, you need Java 25
 ```bash
 docker compose up --build
 ```
+
+Moto provides local S3 and creates the `notification-events` SQS queue with a
+`notification-events-dlq` dead-letter queue (redrive after five receives).
+Producer messages use a UUID `eventId`, event `type`, UTC `occurredAt`, and type-specific `payload`; they must not
+include email addresses. Auth and post services publish through after-commit helpers. Event-specific call sites and
+the notification consumer are follow-up work.
 
 | What | Where |
 | --- | --- |

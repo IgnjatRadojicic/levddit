@@ -13,6 +13,11 @@ spring:
           issuer-uri: ${APP_PUBLIC_URL:http://localhost:3000}
 
 app:
+  notifications:
+    queue-name: ${NOTIFICATION_QUEUE_NAME:notification-events}
+    endpoint: ${APP_SQS_ENDPOINT:http://localhost:5000}
+    access-key: ${APP_AWS_ACCESS_KEY_ID:test}
+    secret-key: ${APP_AWS_SECRET_ACCESS_KEY:test}
   community-service:
     url: ${COMMUNITY_SERVICE_URL:http://localhost:8082}   # compose sets http://community-service:8082
   s3:

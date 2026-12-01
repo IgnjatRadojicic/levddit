@@ -80,6 +80,10 @@
 			<groupId>software.amazon.awssdk</groupId>
 			<artifactId>s3</artifactId>
 		</dependency>
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>sqs</artifactId>
+		</dependency>
 		<!-- Reads the EXIF orientation of uploaded photos, so they can be turned upright before the metadata is dropped. -->
 		<dependency>
 			<groupId>com.drewnoakes</groupId>
