@@ -12,15 +12,12 @@ import type {
 import { ApiError } from './errors'
 import { http } from './http'
 import { db, voteKey, type CommentRow, type UserRow } from './mock/db'
-import { invalid, notBlank, optionalUser, requireUser } from './mock/guards'
+import { notBlank, optionalUser, requireUser } from './mock/guards'
 import { handle } from './mock/server'
 
 /*
-  post-service, /api/posts/** and /api/comments/**. The reads (`listPosts`, `getTopPosts`, `listFollowingPosts`,
-  `getPost`, `listComments`), creating, editing and removing a post, casting and taking back a post vote, and
-  creating and removing comments are real requests. Everything else is still mocked: it answers from the in-memory data with the service's rules
-  (docs/data-model.md, the endpoints doc). Replace each body with a request when the backend is up; the
-  signatures stay.
+  post-service, /api/posts/** and /api/comments/**. Post and comment reads, creating and removing comments,
+  creating, editing and removing posts, and votes on both are real requests. Editing a comment is still mocked.
 */
 
 // The mocked comments' length limit, as post-service's PostLimits.CONTENT_MAX.
@@ -34,19 +31,6 @@ function liveComment(id: number): CommentRow {
 
 function requireAuthor(user: UserRow, authorId: number): void {
   if (user.id !== authorId) throw new ApiError({ status: 403, title: 'Forbidden', detail: 'Only the author can do this' })
-}
-
-function checkVote(value: VoteValue): void {
-  if (value !== 1 && value !== -1) throw invalid('value', 'must be 1 or -1')
-}
-
-/** Casts or changes a vote and moves the cached score by new minus old, like the service. */
-function castVote(votes: Map<string, VoteValue>, target: { id: number; score: number }, userId: number, value: VoteValue | null): void {
-  const key = voteKey(target.id, userId)
-  const old = votes.get(key) ?? 0
-  if (value === null) votes.delete(key)
-  else votes.set(key, value)
-  target.score += (value ?? 0) - old
 }
 
 function toComment(c: CommentRow): CommentResponse {
@@ -161,19 +145,10 @@ export function removeComment(id: number): Promise<void> {
 
 /** `PUT /api/comments/{id}/vote`: 422 on your own comment. */
 export function voteComment(id: number, value: VoteValue): Promise<void> {
-  return handle(() => {
-    const me = requireUser()
-    checkVote(value)
-    const comment = liveComment(id)
-    if (comment.authorId === me.id) throw new ApiError({ status: 422, title: 'Unprocessable Entity', detail: 'You cannot vote on your own comment' })
-    castVote(db.commentVotes, comment, me.id, value)
-  })
+  return http<void>(`/api/comments/${id}/vote`, { method: 'PUT', body: { value } })
 }
 
 /** `DELETE /api/comments/{id}/vote`: take your vote back. */
 export function unvoteComment(id: number): Promise<void> {
-  return handle(() => {
-    const me = requireUser()
-    castVote(db.commentVotes, liveComment(id), me.id, null)
-  })
+  return http<void>(`/api/comments/${id}/vote`, { method: 'DELETE' })
 }

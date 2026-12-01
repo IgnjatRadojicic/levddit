@@ -16,6 +16,7 @@ import com.levi9.reddit.post.entity.PostImage;
 import com.levi9.reddit.post.exception.ImageNotFoundException;
 import com.levi9.reddit.post.exception.PostNotFoundException;
 import com.levi9.reddit.post.repository.CommentRepository;
+import com.levi9.reddit.post.repository.CommentVoteRepository;
 import com.levi9.reddit.post.repository.PostRepository;
 import com.levi9.reddit.post.repository.PostVoteRepository;
 import com.levi9.reddit.post.storage.ImageStorage.StoredImage;
@@ -35,7 +36,7 @@ class PostImageQueryTest {
     private final ImageStorage imageStorage = mock(ImageStorage.class);
     private final PostQueryService service =
             new PostQueryService(mock(CommunityDirectory.class), posts, mock(PostVoteRepository.class),
-                    mock(CommentRepository.class), imageStorage, Clock.systemUTC(),
+                    mock(CommentRepository.class), mock(CommentVoteRepository.class), imageStorage, Clock.systemUTC(),
                     mock(PlatformTransactionManager.class));
 
     private final Post post = withId(new Post("Hello", 1L, "luka", 7L, "java"), 3L);

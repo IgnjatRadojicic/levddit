@@ -15,12 +15,15 @@ import com.levi9.reddit.post.dto.PageDTO;
 import com.levi9.reddit.post.dto.PostDTO;
 import com.levi9.reddit.post.dto.TopPeriod;
 import com.levi9.reddit.post.entity.Comment;
+import com.levi9.reddit.post.entity.CommentVote;
+import com.levi9.reddit.post.entity.CommentVoteId;
 import com.levi9.reddit.post.entity.Post;
 import com.levi9.reddit.post.entity.PostVote;
 import com.levi9.reddit.post.entity.PostVoteId;
 import com.levi9.reddit.post.exception.BadRequestException;
 import com.levi9.reddit.post.exception.PostNotFoundException;
 import com.levi9.reddit.post.repository.CommentRepository;
+import com.levi9.reddit.post.repository.CommentVoteRepository;
 import com.levi9.reddit.post.repository.PostRepository;
 import com.levi9.reddit.post.repository.PostVoteRepository;
 import com.levi9.reddit.post.storage.ImageStorage;
@@ -60,6 +63,9 @@ class PostQueryServiceTest {
     private CommentRepository comments;
 
     @Mock
+    private CommentVoteRepository commentVotes;
+
+    @Mock
     private ImageStorage imageStorage;
 
     @Mock
@@ -71,7 +77,7 @@ class PostQueryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PostQueryService(communities, posts, votes, comments, imageStorage, Clock.fixed(NOW, ZoneOffset.UTC),
+        service = new PostQueryService(communities, posts, votes, comments, commentVotes, imageStorage, Clock.fixed(NOW, ZoneOffset.UTC),
                 transactionManager);
     }
 
@@ -308,16 +314,45 @@ class PostQueryServiceTest {
         when(posts.existsByIdAndRemovedAtIsNull(5L)).thenReturn(true);
         when(comments.findByPostIdAndRemovedAtIsNull(eq(5L), any())).thenReturn(page(comment));
 
-        PageDTO<CommentDTO> result = service.findComments(5L, 0, 20);
+        PageDTO<CommentDTO> result = service.findComments(5L, 0, 20, null);
 
         assertThat(result.content()).extracting(CommentDTO::content).containsExactly("Nice post");
+        assertThat(result.content().getFirst().myVote()).isNull();
+        verify(commentVotes, never()).findByIdUserIdAndIdCommentIdIn(any(), any());
+    }
+
+    @Test
+    void findComments_withViewer_includesTheirVotesFromOneBatch() {
+        Comment first = new Comment(5L, 2L, "ana", "First");
+        Comment second = new Comment(5L, 3L, "luka", "Second");
+        ReflectionTestUtils.setField(first, "id", 11L);
+        ReflectionTestUtils.setField(second, "id", 12L);
+        when(posts.existsByIdAndRemovedAtIsNull(5L)).thenReturn(true);
+        when(comments.findByPostIdAndRemovedAtIsNull(eq(5L), any()))
+                .thenReturn(new PageImpl<>(List.of(first, second), PageRequest.of(0, 20), 2));
+        when(commentVotes.findByIdUserIdAndIdCommentIdIn(42L, List.of(11L, 12L)))
+                .thenReturn(List.of(new CommentVote(new CommentVoteId(11L, 42L), (short) -1)));
+
+        PageDTO<CommentDTO> result = service.findComments(5L, 0, 20, 42L);
+
+        assertThat(result.content()).extracting(CommentDTO::myVote).containsExactly((short) -1, null);
+        verify(commentVotes).findByIdUserIdAndIdCommentIdIn(42L, List.of(11L, 12L));
+    }
+
+    @Test
+    void findComments_emptyPageDoesNotQueryVotes() {
+        when(posts.existsByIdAndRemovedAtIsNull(5L)).thenReturn(true);
+        when(comments.findByPostIdAndRemovedAtIsNull(eq(5L), any())).thenReturn(Page.empty());
+
+        assertThat(service.findComments(5L, 0, 20, 42L).content()).isEmpty();
+        verify(commentVotes, never()).findByIdUserIdAndIdCommentIdIn(any(), any());
     }
 
     @Test
     void findComments_ofMissingPost_throwsNotFoundWithoutQueryingComments() {
         when(posts.existsByIdAndRemovedAtIsNull(5L)).thenReturn(false);
 
-        assertThatThrownBy(() -> service.findComments(5L, 0, 20)).isInstanceOf(PostNotFoundException.class);
+        assertThatThrownBy(() -> service.findComments(5L, 0, 20, null)).isInstanceOf(PostNotFoundException.class);
         verify(comments, never()).findByPostIdAndRemovedAtIsNull(any(), any());
     }
 

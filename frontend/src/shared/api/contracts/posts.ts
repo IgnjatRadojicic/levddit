@@ -45,8 +45,8 @@ export interface CommentResponse {
   createdAt: Instant
   /** Contract gap: comments are editable, so the "edited" marker needs this. Not sent yet. */
   updatedAt?: Instant | null
-  /** Contract gap: the caller's own vote, null when none or logged out. Not sent yet. */
-  myVote?: VoteValue | null
+  /** The caller's own vote, null when none or logged out. */
+  myVote: VoteValue | null
 }
 
 /** `GET /api/posts?communityId=&q=&page=&size=`: latest first. Without filters, the main page. */
