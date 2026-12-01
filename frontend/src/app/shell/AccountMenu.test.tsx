@@ -5,12 +5,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MeResponse } from '@/shared/api/contracts/auth'
+import { initializeTheme } from '@/shared/theme/useTheme'
 import { AccountMenu } from './AccountMenu'
 
 const user: MeResponse = { id: 1, username: 'demo', roles: ['USER'] }
 let container: HTMLDivElement
 let root: Root
 let client: QueryClient
+let stopTheme: () => void
 
 function render() {
   act(() => root.render(
@@ -30,6 +32,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   localStorage.clear()
   delete document.documentElement.dataset.theme
+  stopTheme = initializeTheme()
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -37,6 +40,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   act(() => root.unmount())
+  stopTheme()
   container.remove()
   client.clear()
   localStorage.clear()
