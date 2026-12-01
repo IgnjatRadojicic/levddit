@@ -50,7 +50,11 @@ class NotificationApplicationTests {
     void aMessageOnTheQueueIsReceivedAndConfirmed() throws Exception {
         String queueUrl = sqs.getQueueUrl(request -> request.queueName(queueName)).join().queueUrl();
 
-        sqs.sendMessage(request -> request.queueUrl(queueUrl).messageBody("{\"type\":\"PING\"}")).join();
+        String comment = """
+                {"eventId":"6f1c2d3e-0000-4000-8000-000000000001","type":"COMMENT_CREATED",
+                 "occurredAt":"2026-12-01T13:40:00Z","payload":{"postId":9,"postAuthorId":1,"postTitle":"Hello",
+                 "commentId":13,"actorId":2,"actorUsername":"ana"}}""";
+        sqs.sendMessage(request -> request.queueUrl(queueUrl).messageBody(comment)).join();
 
         Instant deadline = Instant.now().plusSeconds(15);
         while (messagesOn(queueUrl) > 0) {
