@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useMutation } from '@tanstack/react-query'
+import { MessagesSquare } from 'lucide-react'
 import { login, register } from '@/shared/api/auth'
 import { EMAIL_MAX_LENGTH, NAME_MAX_LENGTH, USERNAME_PATTERN, type RegisterRequest } from '@/shared/api/contracts/auth'
 import { isApiError } from '@/shared/api/errors'
@@ -109,6 +110,10 @@ export function SignUpPage() {
   return (
     <div className="grid gap-6">
       <div className="grid gap-2 text-center">
+        <span aria-hidden="true" className="relative mx-auto mb-1 grid size-10 place-items-center rounded-md bg-surface text-accent">
+          <MessagesSquare className="size-5" />
+          <span className="absolute -top-1 -right-1 size-3 rounded-full border-2 border-bg bg-accent" />
+        </span>
         <h1 className="text-h3">Create your account</h1>
         <p className="text-body text-muted">One account for every Levi9 office's communities.</p>
       </div>

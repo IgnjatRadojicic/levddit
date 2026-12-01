@@ -56,6 +56,11 @@ app:
       cron: "0 0 0 * * *" # Daily at midnight UTC; expired tokens get a five-minute grace period.
     gateway-client:
       secret: ${APP_OAUTH_GATEWAY_CLIENT_SECRET:}   # required; startup fails without it
+  # Ban and registration events for notification-service. On AWS the queue name comes from Terraform and the task
+  # role signs the requests; there is no AWS_REGION there, so the default region is the one used.
+  notifications:
+    queue-name: ${NOTIFICATION_QUEUE_NAME:levddit-notifications}
+    region: ${AWS_REGION:eu-central-1}
   # bootstrap-admin (username, email, password): production's first ADMIN, created at startup when no admin exists
   # (BootstrapAdminAccount). On AWS it is imported from the levddit/bootstrap-admin secret; unset here on purpose.
 
