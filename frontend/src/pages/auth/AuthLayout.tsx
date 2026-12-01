@@ -17,16 +17,16 @@ export function AuthLayout() {
         <img
           src="/auth/team-left.webp"
           alt=""
-          width={699}
-          height={465}
+          width={1538}
+          height={1023}
           decoding="async"
           className="absolute bottom-0 left-0 h-auto w-[clamp(220px,27vw,460px)]"
         />
         <img
           src="/auth/team-right.webp"
           alt=""
-          width={671}
-          height={459}
+          width={1517}
+          height={1037}
           decoding="async"
           className="absolute right-0 bottom-0 h-auto w-[clamp(220px,26vw,450px)]"
         />
