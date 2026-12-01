@@ -1,7 +1,13 @@
 <!doctype html>
-<html lang="en" data-radius="round">
+<html data-theme="dark" lang="en" data-radius="round">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // Apply the saved preference before the page paints; dark is the default.
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem('levddit-theme') === 'light' ? 'light' : 'dark';
+      } catch { /* Storage may be unavailable; keep the default. */ }
+    </script>
     <link rel="icon" type="image/png" href="/brand/levi9-mark.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="preconnect" href="https://fonts.googleapis.com">

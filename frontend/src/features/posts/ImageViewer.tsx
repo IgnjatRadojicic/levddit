@@ -21,8 +21,8 @@ export function ImageViewer({ url, onClose }: { url: string; onClose: () => void
   return createPortal(
     // Escape and the close button provide keyboard dismissal; this handler dismisses the backdrop.
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
-    <dialog ref={ref} aria-label="Enlarged image" onCancel={(event) => { event.preventDefault(); onClose() }} onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose() }} className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none items-center justify-center border-0 bg-ink/90 p-4 backdrop:bg-transparent open:flex">
-      <button type="button" aria-label="Close image" onClick={onClose} className="absolute top-4 right-4 cursor-pointer rounded-full bg-ink/70 p-2 text-white hover:bg-ink">
+    <dialog ref={ref} aria-label="Enlarged image" onCancel={(event) => { event.preventDefault(); onClose() }} onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose() }} className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none items-center justify-center border-0 bg-[rgb(20_24_51/0.9)] p-4 backdrop:bg-transparent open:flex">
+      <button type="button" aria-label="Close image" onClick={onClose} className="absolute top-4 right-4 cursor-pointer rounded-full bg-[rgb(20_24_51/0.7)] p-2 text-white hover:bg-[rgb(20_24_51)]">
         <X className="size-6" aria-hidden="true" />
       </button>
       <img src={url} alt="Enlarged attachment" className="max-h-full max-w-full object-contain" />
