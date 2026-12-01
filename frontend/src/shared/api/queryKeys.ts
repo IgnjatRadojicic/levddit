@@ -51,6 +51,8 @@ export const queryKeys = {
     list: (params: PostListParams) => ['posts', 'list', params] as const,
     /** The top 10: one answer per period. */
     top: (period: TopPeriod) => ['posts', 'top', period] as const,
+    /** Prefix for every page of the following feed; invalidated on join/leave. */
+    followingPages: ['posts', 'following'] as const,
     /** One page of the following feed: the sort and page are part of the key. */
     following: (params: FollowingPostParams) => ['posts', 'following', params] as const,
     /** The top bar's title suggestions: fewer than a page, keyed by the typed text. */

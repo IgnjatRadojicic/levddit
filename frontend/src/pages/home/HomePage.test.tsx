@@ -44,7 +44,8 @@ interface Seed {
 
 /** Renders with the lists already in the cache, so nothing is fetched. */
 function render(url: string, seed: Seed = {}) {
-  const client = new QueryClient()
+  // Without retryOnMount: false, a seeded error with no data is fetched again on render and shows as loading.
+  const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } })
   client.setQueryData(queryKeys.me, seed.me === undefined ? { id: 1, username: 'demo', roles: ['USER'] } : seed.me)
   if (seed.recent) client.setQueryData(queryKeys.posts.list({ page: 0, size: 20 }), seed.recent)
   client.setQueryData(queryKeys.posts.top('WEEK'), seed.week ?? [])
@@ -56,8 +57,9 @@ function render(url: string, seed: Seed = {}) {
     const queryKey = seed.followingFailed
       ? queryKeys.posts.following({ sort: 'new', page: followingPage, size: 20 })
       : queryKeys.posts.top('WEEK')
+    // A failed first load has no data; old cached data would hide a wrong order of the loading/error checks.
     client.getQueryCache().find({ queryKey })
-      ?.setState({ status: 'error', error: new Error('failed'), fetchStatus: 'idle' })
+      ?.setState({ status: 'error', data: undefined, error: new Error('failed'), fetchStatus: 'idle' })
   }
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>

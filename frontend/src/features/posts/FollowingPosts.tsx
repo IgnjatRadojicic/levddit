@@ -51,7 +51,7 @@ export function FollowingPosts({ sort, onSortChange, page, onPageChange }: Follo
             Log in
           </a>
         </div>
-      ) : isPending || !data ? (
+      ) : isPending ? (
         <div aria-busy="true" aria-label="Loading posts" className="grid gap-3">
           <PostCardSkeleton />
           <PostCardSkeleton />

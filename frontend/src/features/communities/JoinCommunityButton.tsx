@@ -28,8 +28,9 @@ export function JoinCommunityButton({ name, className }: JoinCommunityButtonProp
     try {
       await joinCommunity(name)
       setState('joined')
-      // The sidebar's "Your communities" must show the new join without a reload.
+      // The sidebar's "Your communities" and the Following feed must show the new join without a reload.
       void client.invalidateQueries({ queryKey: queryKeys.communities.mine })
+      void client.invalidateQueries({ queryKey: queryKeys.posts.followingPages })
     } catch {
       setState('failed')
     }
@@ -87,6 +88,7 @@ function LoggedInMembershipButton({ name, userId, className }: JoinCommunityButt
     void client.invalidateQueries({ queryKey: queryKeys.communities.detail(name) })
     void client.invalidateQueries({ queryKey: queryKeys.communities.list({}) })
     void client.invalidateQueries({ queryKey: queryKeys.communities.mine })
+    void client.invalidateQueries({ queryKey: queryKeys.posts.followingPages })
   }
 
   const join = useMutation({ mutationFn: () => joinCommunity(name), onSuccess: invalidate })
