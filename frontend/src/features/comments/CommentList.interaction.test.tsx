@@ -197,7 +197,11 @@ describe('comment actions', () => {
     expect(arrow().disabled).toBe(false)
     await act(async () => { click(arrow()) })
     await vi.waitFor(() => expect(voteComment).toHaveBeenCalledWith(1, -1))
-    expect(arrow().disabled).toBe(true)
+    // The API call can start before Query's batched notifications reach the DOM.
+    await vi.waitFor(() => {
+      expect(arrow().disabled).toBe(true)
+      expect(arrow().getAttribute('aria-pressed')).toBe('true')
+    })
     await act(async () => { refresh(page) })
     expect(arrow().getAttribute('aria-pressed')).toBe('true')
     vi.mocked(listComments).mockResolvedValue({ ...page, content: [{ ...comment, score: -1, myVote: -1 }] })
