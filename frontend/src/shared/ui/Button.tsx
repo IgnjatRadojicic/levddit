@@ -49,8 +49,8 @@ const variants: Record<ButtonVariant, string> = {
     'bg-bg text-ink border-line-strong hover:bg-[color-mix(in_oklab,var(--bg)_92%,var(--ink))] hover:border-[color-mix(in_oklab,var(--ink)_32%,transparent)]',
 }
 
-/** The hero's quiet action: accent outline on white. */
-const heroSecondary = 'bg-white text-accent border-[color-mix(in_oklab,var(--accent)_35%,transparent)] hover:bg-white hover:border-accent'
+/** The hero's quiet action follows the current ground. */
+const heroSecondary = 'bg-bg text-accent border-[color-mix(in_oklab,var(--accent)_35%,transparent)] hover:bg-bg hover:border-accent'
 
 /** The design system's drawn arrow: the stem grows in and the head nudges right when its button is hovered. */
 export function Arrow({ size = 'md' }: { size?: ButtonSize }) {

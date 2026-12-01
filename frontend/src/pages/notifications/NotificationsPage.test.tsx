@@ -38,8 +38,7 @@ describe('NotificationsPage', () => {
   it('updates the unread list and displays a popup for a simulated live notification', () => {
     render(<NotificationsPage />)
     expect(container.textContent).toContain('2 unread')
-    expect(container.querySelector('li')?.className).not.toContain('bg-[color-mix')
-    expect([...container.querySelectorAll('li')].some(item => item.className.includes('bg-[color-mix'))).toBe(true)
+    expect(container.querySelectorAll('[aria-label="Unread"]')).toHaveLength(2)
     expect(container.textContent).toContain('Page 1 of 2 · 10 notifications')
 
     clickButton('Next')
