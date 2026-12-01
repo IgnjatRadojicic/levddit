@@ -41,6 +41,8 @@ export const routes = {
   community: (name: string) => `/l/${encodeURIComponent(name)}`,
   /** The logged-in user's own profile. */
   profile: '/profile',
+  notifications: '/notifications',
+  notificationPreferences: '/profile/notifications',
   changePassword: '/profile/change-password',
   deleteAccount: '/profile/delete-account',
   /** A user's public profile. */
