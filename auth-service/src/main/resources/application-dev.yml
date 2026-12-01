@@ -13,11 +13,6 @@ spring:
     password: reddit_local
 
 app:
-  notifications:
-    queue-name: ${NOTIFICATION_QUEUE_NAME:notification-events}
-    endpoint: ${APP_SQS_ENDPOINT:http://localhost:5000}
-    access-key: ${APP_AWS_ACCESS_KEY_ID:test}
-    secret-key: ${APP_AWS_SECRET_ACCESS_KEY:test}
   jwt:
     issuer: ${APP_PUBLIC_URL:http://localhost:3000}
     generate-key: true   # a new key at every start, so a restart logs everyone out; fine locally

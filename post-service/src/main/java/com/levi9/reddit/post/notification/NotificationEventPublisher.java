@@ -1,7 +1,6 @@
 package com.levi9.reddit.post.notification;
 
 import java.time.Clock;
-import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,6 +21,7 @@ public class NotificationEventPublisher {
     private final JsonMapper jsonMapper;
     private final Clock clock;
     private final String queueName;
+    private volatile String queueUrl;
 
     public NotificationEventPublisher(
             SqsClient sqs,
@@ -35,29 +35,39 @@ public class NotificationEventPublisher {
         this.queueName = queueName;
     }
 
-    public UUID publishAfterCommit(NotificationEventType type, Map<String, Object> payload) {
-        NotificationEvent event = NotificationEvent.create(type, payload, clock);
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    send(event);
-                }
-            });
-        } else {
-            send(event);
+    public void publishAfterCommit(NotificationEventType type, NotificationPayload payload) {
+        try {
+            UUID eventId = UUID.randomUUID();
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        send(eventId, type, payload);
+                    }
+                });
+            } else {
+                send(eventId, type, payload);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not schedule notification event of type {}; the main action is unaffected", type, e);
         }
-        return event.eventId();
     }
 
-    private void send(NotificationEvent event) {
+    private void send(UUID eventId, NotificationEventType type, NotificationPayload payload) {
         try {
+            NotificationEvent event = NotificationEvent.create(eventId, type, payload, clock);
             String body = jsonMapper.writeValueAsString(event);
-            String queueUrl = sqs.getQueueUrl(GetQueueUrlRequest.builder().queueName(queueName).build()).queueUrl();
-            sqs.sendMessage(SendMessageRequest.builder().queueUrl(queueUrl).messageBody(body).build());
+            sqs.sendMessage(SendMessageRequest.builder().queueUrl(queueUrl()).messageBody(body).build());
         } catch (RuntimeException e) {
             log.warn("Could not publish notification event {} ({}); the main action is unaffected",
-                    event.eventId(), event.type(), e);
+                    eventId, type, e);
         }
+    }
+
+    private synchronized String queueUrl() {
+        if (queueUrl == null) {
+            queueUrl = sqs.getQueueUrl(GetQueueUrlRequest.builder().queueName(queueName).build()).queueUrl();
+        }
+        return queueUrl;
     }
 }

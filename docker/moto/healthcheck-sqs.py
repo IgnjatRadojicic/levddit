@@ -7,16 +7,16 @@ import boto3
 client = boto3.client(
     "sqs",
     endpoint_url="http://127.0.0.1:5000",
-    region_name=os.getenv("AWS_DEFAULT_REGION", "us-east-1"),
+    region_name=os.getenv("AWS_DEFAULT_REGION", "eu-central-1"),
     aws_access_key_id="test",
     aws_secret_access_key="test",
 )
 
 queue_url = client.get_queue_url(
-    QueueName=os.getenv("NOTIFICATION_QUEUE_NAME", "notification-events")
+    QueueName=os.getenv("NOTIFICATION_QUEUE_NAME", "levddit-notifications")
 )["QueueUrl"]
 dlq_url = client.get_queue_url(
-    QueueName=os.getenv("NOTIFICATION_DLQ_NAME", "notification-events-dlq")
+    QueueName=os.getenv("NOTIFICATION_DLQ_NAME", "levddit-notifications-dlq")
 )["QueueUrl"]
 dlq_arn = client.get_queue_attributes(
     QueueUrl=dlq_url,

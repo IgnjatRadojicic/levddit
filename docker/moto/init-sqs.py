@@ -8,9 +8,9 @@ import boto3
 
 HOST = "127.0.0.1"
 PORT = 5000
-REGION = os.getenv("AWS_DEFAULT_REGION", "us-east-1")
-QUEUE_NAME = os.getenv("NOTIFICATION_QUEUE_NAME", "notification-events")
-DLQ_NAME = os.getenv("NOTIFICATION_DLQ_NAME", "notification-events-dlq")
+REGION = os.getenv("AWS_DEFAULT_REGION", "eu-central-1")
+QUEUE_NAME = os.getenv("NOTIFICATION_QUEUE_NAME", "levddit-notifications")
+DLQ_NAME = os.getenv("NOTIFICATION_DLQ_NAME", "levddit-notifications-dlq")
 
 
 def wait_for_moto():

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -12,7 +13,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -28,11 +29,12 @@ import tools.jackson.databind.json.JsonMapper;
 class NotificationEventPublisherTest {
     private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
     private final SqsClient sqs = mock(SqsClient.class);
+    private final JsonMapper jsonMapper = JsonMapper.builder().findAndAddModules().build();
     private final NotificationEventPublisher publisher = new NotificationEventPublisher(
             sqs,
-            JsonMapper.builder().findAndAddModules().build(),
+            jsonMapper,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            "notification-events"
+            "levddit-notifications"
     );
 
     @AfterEach
@@ -43,14 +45,14 @@ class NotificationEventPublisherTest {
     }
 
     @Test
-    void eventIsSentOnlyAfterCommitWithTheAgreedEnvelope() throws Exception {
+    void eventIsSentAfterCommitWithTypedNestedPayloadIncludingNullableSnapshot() throws Exception {
         when(sqs.getQueueUrl(any(GetQueueUrlRequest.class)))
                 .thenReturn(GetQueueUrlResponse.builder().queueUrl("http://moto:5000/queue").build());
         TransactionSynchronizationManager.initSynchronization();
 
-        var eventId = publisher.publishAfterCommit(
+        publisher.publishAfterCommit(
                 NotificationEventType.COMMENT_CREATED,
-                Map.of("postId", 9L, "commentId", 13L, "actorUsername", "ana")
+                new NotificationPayload.CommentCreated(9L, 42L, null, 13L, 43L, "ana")
         );
 
         verifyNoInteractions(sqs);
@@ -60,13 +62,15 @@ class NotificationEventPublisherTest {
         ArgumentCaptor<SendMessageRequest> request = ArgumentCaptor.forClass(SendMessageRequest.class);
         verify(sqs).sendMessage(request.capture());
         assertThat(request.getValue().queueUrl()).isEqualTo("http://moto:5000/queue");
-        var json = JsonMapper.builder().findAndAddModules().build()
-                .readTree(request.getValue().messageBody());
-        assertThat(json.get("eventId").asText()).isEqualTo(eventId.toString());
+        var json = jsonMapper.readTree(request.getValue().messageBody());
+        assertThatCode(() -> UUID.fromString(json.get("eventId").asText())).doesNotThrowAnyException();
         assertThat(json.get("type").asText()).isEqualTo("COMMENT_CREATED");
         assertThat(json.get("occurredAt").asText()).isEqualTo(NOW.toString());
         assertThat(json.get("payload").get("postId").asLong()).isEqualTo(9L);
+        assertThat(json.get("payload").get("postAuthorId").asLong()).isEqualTo(42L);
+        assertThat(json.get("payload").get("postTitle").isNull()).isTrue();
         assertThat(json.get("payload").get("commentId").asLong()).isEqualTo(13L);
+        assertThat(json.get("payload").get("actorId").asLong()).isEqualTo(43L);
         assertThat(json.get("payload").get("actorUsername").asText()).isEqualTo("ana");
     }
 
@@ -74,7 +78,20 @@ class NotificationEventPublisherTest {
     void eventIsNotSentIfTransactionDoesNotCommit() {
         TransactionSynchronizationManager.initSynchronization();
 
-        publisher.publishAfterCommit(NotificationEventType.POST_MILESTONE, Map.of("postId", 9L, "milestone", 10));
+        publisher.publishAfterCommit(
+                NotificationEventType.POST_MILESTONE,
+                new NotificationPayload.PostMilestone(9L, 42L, "Title", 10)
+        );
+
+        verifyNoInteractions(sqs);
+    }
+
+    @Test
+    void invalidPayloadDoesNotEscapeAndBreakTheMainAction() {
+        assertThatCode(() -> publisher.publishAfterCommit(
+                NotificationEventType.POST_REMOVED,
+                new NotificationPayload.CommentCreated(9L, 42L, null, 13L, 43L, "ana")
+        )).doesNotThrowAnyException();
 
         verifyNoInteractions(sqs);
     }
@@ -86,7 +103,25 @@ class NotificationEventPublisherTest {
 
         assertThatCode(() -> publisher.publishAfterCommit(
                 NotificationEventType.POST_REMOVED,
-                Map.of("postId", 9L)
+                new NotificationPayload.PostRemoved(9L, 42L, null, 99L)
         )).doesNotThrowAnyException();
+    }
+
+    @Test
+    void queueUrlIsLookedUpOnlyOnceAfterFirstSuccessfulLookup() {
+        when(sqs.getQueueUrl(any(GetQueueUrlRequest.class)))
+                .thenReturn(GetQueueUrlResponse.builder().queueUrl("http://moto:5000/queue").build());
+
+        publisher.publishAfterCommit(
+                NotificationEventType.POST_REMOVED,
+                new NotificationPayload.PostRemoved(9L, 42L, null, 99L)
+        );
+        publisher.publishAfterCommit(
+                NotificationEventType.COMMENT_REMOVED,
+                new NotificationPayload.CommentRemoved(9L, 13L, 43L, "Title", 99L)
+        );
+
+        verify(sqs, times(1)).getQueueUrl(any(GetQueueUrlRequest.class));
+        verify(sqs, times(2)).sendMessage(any(SendMessageRequest.class));
     }
 }

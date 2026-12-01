@@ -43,8 +43,8 @@ spring:
 
 app:
   notifications:
-    queue-name: ${NOTIFICATION_QUEUE_NAME:notifications}
-    aws-region: ${AWS_REGION:${spring.cloud.aws.region.static:us-east-1}}
+    queue-name: ${NOTIFICATION_QUEUE_NAME:levddit-notifications}
+    region: ${AWS_REGION:eu-central-1}
   community-service:
     url: ${COMMUNITY_SERVICE_URL}   # required: community-service's internal address; the dev profile falls back to localhost
   s3:
