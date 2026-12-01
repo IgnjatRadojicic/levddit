@@ -30,10 +30,12 @@ class SitemapController {
     private static final int MAX_SITEMAPS = 50_000;
     private final String origin;
     private final SitemapSource source;
+    private final SitemapCache cache;
 
-    SitemapController(OAuthProperties oauth, SitemapSource source) {
+    SitemapController(OAuthProperties oauth, SitemapSource source, SitemapCache cache) {
         this.origin = oauth.publicUrl().replaceAll("/+$", "");
         this.source = source;
+        this.cache = cache;
     }
 
     @GetMapping(value = "/robots.txt", produces = MediaType.TEXT_PLAIN_VALUE)
@@ -48,6 +50,10 @@ class SitemapController {
 
     @GetMapping(value = "/sitemap.xml", produces = MediaType.APPLICATION_XML_VALUE)
     ResponseEntity<String> index() {
+        return response(MediaType.APPLICATION_XML, cache.get("index", this::generateIndex));
+    }
+
+    private String generateIndex() {
         List<String> locations = new ArrayList<>();
         locations.add(origin + "/sitemap-pages.xml");
         for (SitemapSource.Kind kind : SitemapSource.Kind.values()) {
@@ -59,12 +65,13 @@ class SitemapController {
                 locations.add(origin + "/sitemap-" + kind.path + "-" + i + ".xml");
             }
         }
-        return response(MediaType.APPLICATION_XML, xml("sitemapindex", "sitemap", locations));
+        return xml("sitemapindex", "sitemap", locations);
     }
 
     @GetMapping(value = "/sitemap-pages.xml", produces = MediaType.APPLICATION_XML_VALUE)
     ResponseEntity<String> pages() {
-        return response(MediaType.APPLICATION_XML, xml("urlset", "url", List.of(origin + "/", origin + "/welcome/", origin + "/communities")));
+        return response(MediaType.APPLICATION_XML, cache.get("pages", () ->
+                xml("urlset", "url", List.of(origin + "/", origin + "/welcome/", origin + "/communities"))));
     }
 
     @GetMapping(value = "/sitemap-{type}-{page}.xml", produces = MediaType.APPLICATION_XML_VALUE)
@@ -76,12 +83,16 @@ class SitemapController {
             default -> throw new ResponseStatusException(NOT_FOUND);
         };
         if (page < 0) throw new ResponseStatusException(NOT_FOUND);
+        return response(MediaType.APPLICATION_XML, cache.get(kind.path + ":" + page, () -> generateEntries(kind, page)));
+    }
+
+    private String generateEntries(SitemapSource.Kind kind, int page) {
         SitemapSource.Page result = source.page(kind, page);
         if (page >= result.totalPages() || result.entries().isEmpty()) throw new ResponseStatusException(NOT_FOUND);
         List<String> locations = result.entries().stream()
                 .map(entry -> origin + kind.urlPrefix + UriUtils.encodePathSegment(entry, StandardCharsets.UTF_8))
                 .toList();
-        return response(MediaType.APPLICATION_XML, xml("urlset", "url", locations));
+        return xml("urlset", "url", locations);
     }
 
     @ExceptionHandler(RestClientException.class)

@@ -13,9 +13,11 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -28,7 +30,8 @@ class SitemapControllerTest {
     void setUp() {
         source = mock(SitemapSource.class);
         mvc = MockMvcBuilders.standaloneSetup(new SitemapController(
-                new OAuthProperties("https://example.test/", "http://auth", "secret"), source)).build();
+                new OAuthProperties("https://example.test/", "http://auth", "secret"), source,
+                new SitemapCache(Duration.ofMinutes(5), 20 * 1024 * 1024, com.github.benmanes.caffeine.cache.Ticker.systemTicker()))).build();
     }
 
     @Test
@@ -70,6 +73,46 @@ class SitemapControllerTest {
     void refusesOversizedIndex() throws Exception {
         when(source.page(SitemapSource.Kind.POSTS, 0)).thenReturn(new SitemapSource.Page(List.of("1"), 50_000));
         mvc.perform(get("/sitemap.xml")).andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void reusesSuccessfulXmlAndKeepsResponsesNoStore() throws Exception {
+        when(source.page(SitemapSource.Kind.POSTS, 0)).thenReturn(new SitemapSource.Page(List.of("42"), 1));
+        String first = mvc.perform(get("/sitemap-posts-0.xml")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsString();
+        mvc.perform(get("/sitemap-posts-0.xml")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().string(first));
+        verify(source, times(1)).page(SitemapSource.Kind.POSTS, 0);
+    }
+
+    @Test
+    void robotsAndInvalidIdentitiesNeverAccessCache() {
+        var cache = mock(SitemapCache.class);
+        var controller = new SitemapController(new OAuthProperties("https://example.test", "http://auth", "secret"), source, cache);
+        assertThat(controller.robots().getBody()).contains("Sitemap: https://example.test/sitemap.xml");
+        assertThatThrownBy(() -> controller.entries("unknown", 0))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(() -> controller.entries("posts", -1))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        verifyNoInteractions(cache, source);
+    }
+
+    @Test
+    void failuresAndOutOfRangePagesAreRetriedRatherThanCached() throws Exception {
+        when(source.page(SitemapSource.Kind.POSTS, 0))
+                .thenThrow(new ResourceAccessException("unavailable"))
+                .thenReturn(new SitemapSource.Page(List.of("42"), 1));
+        mvc.perform(get("/sitemap-posts-0.xml")).andExpect(status().isServiceUnavailable());
+        mvc.perform(get("/sitemap-posts-0.xml")).andExpect(status().isOk());
+        when(source.page(SitemapSource.Kind.POSTS, 1))
+                .thenReturn(new SitemapSource.Page(List.of(), 1))
+                .thenReturn(new SitemapSource.Page(List.of("43"), 2));
+        mvc.perform(get("/sitemap-posts-1.xml")).andExpect(status().isNotFound());
+        mvc.perform(get("/sitemap-posts-1.xml")).andExpect(status().isOk());
+        verify(source, times(2)).page(SitemapSource.Kind.POSTS, 0);
+        verify(source, times(2)).page(SitemapSource.Kind.POSTS, 1);
     }
 
     @Test
