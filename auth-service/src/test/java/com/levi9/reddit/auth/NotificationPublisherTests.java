@@ -53,7 +53,7 @@ class NotificationPublisherTests {
 
         publisher.publish(event);
 
-        JsonNode message = json.readTree(new NotificationQueue(sqs, props).awaitEvent(event.eventId()).body());
+        JsonNode message = json.readTree(new NotificationQueue(sqs, props, json).awaitEvent(event.eventId()).body());
         assertThat(message.get("eventId").asString()).isEqualTo(event.eventId().toString());
         assertThat(message.get("type").asString()).isEqualTo("USER_BANNED");
         assertThat(message.get("occurredAt").asString()).isEqualTo("2026-12-01T13:40:00Z");

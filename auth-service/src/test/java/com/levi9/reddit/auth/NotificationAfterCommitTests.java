@@ -12,6 +12,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.support.TransactionTemplate;
 import software.amazon.awssdk.services.sqs.SqsClient;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -36,11 +37,14 @@ class NotificationAfterCommitTests {
     @Autowired
     private NotificationQueueProperties props;
 
+    @Autowired
+    private JsonMapper json;
+
     private NotificationQueue queue;
 
     @BeforeEach
     void setUp() {
-        queue = new NotificationQueue(sqs, props);
+        queue = new NotificationQueue(sqs, props, json);
     }
 
     @Test

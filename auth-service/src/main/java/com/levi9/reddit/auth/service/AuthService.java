@@ -5,13 +5,19 @@ import com.levi9.reddit.auth.entity.User;
 import com.levi9.reddit.auth.entity.UserRole;
 import com.levi9.reddit.auth.exception.ConflictException;
 import com.levi9.reddit.auth.exception.ErrorType;
+import com.levi9.reddit.auth.notification.NotificationEvent;
+import com.levi9.reddit.auth.notification.NotificationEventType;
+import com.levi9.reddit.auth.notification.UserRegisteredPayload;
 import com.levi9.reddit.auth.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
 
 /**
  * Registration. Rules: workspace DECISIONS.md (2026-11-18). Errors never reveal whether an email is registered;
@@ -26,15 +32,21 @@ public class AuthService {
 
     private final UserRepository users;
     private final PasswordEncoder passwords;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
 
     /**
      * Creates a USER account. It does not log the user in: the frontend logs in right after, which starts
      * the OAuth flow. The username is checked first, so when both are taken the answer is the harmless
      * {@code USERNAME_TAKEN}. The cheap checks run before BCrypt, so a rejected request costs no hashing.
+     * Only public sign-up is reported to notification-service (the welcome email), once it commits.
      */
     @Transactional
     public User register(RegisterDTO request) {
-        return create(request, UserRole.USER);
+        User user = create(request, UserRole.USER);
+        events.publishEvent(NotificationEvent.of(NotificationEventType.USER_REGISTERED,
+                new UserRegisteredPayload(user.getId(), user.getUsername()), clock));
+        return user;
     }
 
     /** Called only by the admin controller and the bootstrap admin account. Public registration always uses USER. */
