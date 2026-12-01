@@ -8,6 +8,7 @@ import { PostFeed } from '@/features/posts/PostFeed'
 import { useCurrentUser } from '@/features/users/useCurrentUser'
 import { isApiError } from '@/shared/api/errors'
 import { routes } from '@/shared/config/routes'
+import { PageMetadata } from '@/shared/seo/PageMetadata'
 
 /** `/l/:name`: the community's header, its Posts tab, and the posts written in it. */
 export function CommunityPage() {
@@ -23,6 +24,7 @@ export function CommunityPage() {
 
   const loading = (
     <div aria-busy="true" aria-label="Loading community" className="flex items-center gap-4 rounded-lg border border-line bg-bg p-card-pad">
+      <PageMetadata title="Community" description="Explore communities and discussions on Levddit." />
       <span className="size-12 animate-pulse rounded-full bg-surface" />
       <span className="grid flex-1 gap-2">
         <span className="h-5 w-40 animate-pulse rounded-sm bg-surface" />
@@ -38,6 +40,7 @@ export function CommunityPage() {
   if (shutDown && data) {
     return (
       <section aria-labelledby="community-title" className="grid gap-card-gap">
+        <PageMetadata title="Community unavailable" description="This community is unavailable on Levddit." />
         <meta name="robots" content="noindex, follow" />
         <CommunityHeader key={data.id} community={data} shutDown />
         <InactiveCommunityNotice name={data.name} />
@@ -52,6 +55,7 @@ export function CommunityPage() {
     const community = inactive.data
     return (
       <section aria-labelledby="community-title" className="grid gap-card-gap">
+        <PageMetadata title="Community unavailable" description="This community is unavailable on Levddit." />
         <meta name="robots" content="noindex, follow" />
         <header className="flex items-center gap-4 rounded-lg border border-line bg-bg p-card-pad">
           <CommunityAvatar name={community.name} size="md" />
@@ -71,6 +75,7 @@ export function CommunityPage() {
   if (error) {
     return (
       <div className="rounded-lg border border-line bg-bg px-card-pad py-10 text-center">
+        <PageMetadata title="Community unavailable" description="Explore communities and discussions on Levddit." />
         {missing && <meta name="robots" content="noindex, follow" />}
         <h1 className="text-h3">{missing ? `l/${name} doesn't exist` : `Couldn't load l/${name}`}</h1>
         <p className="mt-2 text-small text-muted">
@@ -85,9 +90,10 @@ export function CommunityPage() {
     )
   }
 
-  if (!data) return null
+  if (!data) return <PageMetadata title="Community" description="Explore communities and discussions on Levddit." />
   return (
     <section aria-labelledby="community-title" className="grid gap-card-gap">
+      <PageMetadata title={`l/${data.name}`} description={data.description?.trim() || `Explore posts and discussions in l/${data.name} on Levddit.`} path={routes.community(data.name)} />
       {/* Keyed so a cached community never inherits another one's unsaved draft or dialog state. */}
       <CommunityHeader key={data.id} community={data} onShutDown={() => setShutDownName(name)} />
       <nav aria-label="Community sections">

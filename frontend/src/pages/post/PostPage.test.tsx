@@ -60,4 +60,14 @@ describe('PostPage', () => {
   it('shows a skeleton while the post loads', () => {
     expect(render('/posts/3')).toContain('aria-label="Loading post"')
   })
+
+  it('uses public post data in metadata and provides a title-only fallback', () => {
+    const html = render('/posts/2?utm_source=test#comments', post)
+    expect(html).toContain('<title>Release notes - l/backend | Levddit</title>')
+    expect(html).toContain('content="Line one Line two, which a card would cut off after three lines."')
+    expect(html).toContain('property="og:type" content="article"')
+    const titleOnly = render('/posts/2', { ...post, title: 'A <script> & more', content: null, communityName: null })
+    expect(titleOnly).toContain('A &lt;script&gt; &amp; more')
+    expect(titleOnly).toContain('Read A &lt;script&gt; &amp; more on Levddit.')
+  })
 })

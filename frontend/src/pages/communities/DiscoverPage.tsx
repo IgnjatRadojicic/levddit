@@ -11,6 +11,7 @@ import { routes } from '@/shared/config/routes'
 import { cn } from '@/shared/lib/cn'
 import { Pagination } from '@/shared/ui/Pagination'
 import { Select, type SelectOption } from '@/shared/ui/Select'
+import { PageMetadata } from '@/shared/seo/PageMetadata'
 
 const POSTS_PAGE_SIZE = 5
 /** As the community directory before it (10 a page). */
@@ -144,6 +145,7 @@ export function DiscoverPage() {
 
   return (
     <section aria-labelledby="discover-title" className="grid gap-5">
+      <PageMetadata title="Discover communities" description="Explore Levddit communities and discover posts and discussions from Levi9 people." />
       <header>
         <h1 id="discover-title" className="text-h2">Discover</h1>
         {view === 'joined' ? (

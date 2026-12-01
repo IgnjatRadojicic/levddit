@@ -6,6 +6,7 @@ import { TopPosts } from '@/features/posts/TopPosts'
 import type { FollowingSort, TopPeriod } from '@/shared/api/contracts/posts'
 import { useUrlPage } from '@/shared/hooks/useUrlPage'
 import { cn } from '@/shared/lib/cn'
+import { PageMetadata } from '@/shared/seo/PageMetadata'
 
 type View = 'recent' | 'top' | 'following'
 const VIEWS: readonly { value: View; label: string }[] = [
@@ -63,6 +64,7 @@ export function HomePage() {
 
   return (
     <section aria-labelledby="home-title" className="grid gap-4">
+      <PageMetadata title="Home" description="Discover the latest posts and discussions from Levi9 communities on Levddit." />
       <header>
         <h1 id="home-title" className="text-h3">Home</h1>
         <div role="group" aria-label="Show" className="mt-3 flex flex-wrap gap-1">

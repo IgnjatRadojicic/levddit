@@ -49,6 +49,9 @@ describe('PublicProfilePage', () => {
     const html = render()
     expect(html).toContain('Ana Jovanovic')
     expect(html).toContain('u/ana')
+    expect(html).toContain('<title>u/ana | Levddit</title>')
+    expect(html).toContain('property="og:type" content="profile"')
+    expect(html).toContain('View u/ana&#x27;s public profile and posts on Levddit.')
   })
 
   it('shows karma next to the username, asked for by the address\'s username', () => {
@@ -91,6 +94,7 @@ describe('PublicProfilePage', () => {
     query.result = { isPending: true }
     const html = render('Ana')
     expect(html).toContain('aria-label="Loading profile"')
+    expect(html).toContain('<title>Public profile | Levddit</title>')
     expect(html).toContain('aria-label="Loading posts"')
     expect(query.postKeys).toEqual([['posts', 'list', { communityId: undefined, authorUsername: 'Ana', page: 0, size: 20 }]])
   })
