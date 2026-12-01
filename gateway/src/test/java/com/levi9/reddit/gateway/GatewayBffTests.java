@@ -109,7 +109,7 @@ class GatewayBffTests {
 
     @DynamicPropertySource
     static void routeToTheBackend(DynamicPropertyRegistry registry) {
-        for (String service : List.of("AUTH_SERVICE_URL", "COMMUNITY_SERVICE_URL", "POST_SERVICE_URL")) {
+        for (String service : List.of("AUTH_SERVICE_URL", "COMMUNITY_SERVICE_URL", "POST_SERVICE_URL", "NOTIFICATION_SERVICE_URL")) {
             registry.add(service, BACKEND::url);
         }
     }
@@ -368,6 +368,20 @@ class GatewayBffTests {
         mvc.perform(get("/api/posts").with(loggedInAsMarko())).andExpect(status().isOk());
 
         assertThat(BACKEND.authorizationOf("/api/posts")).contains("Bearer access-token");
+    }
+
+    @Test
+    void notificationsReceiveOnlyTheSessionsTokenAndNoBrowserCookies() throws Exception {
+        mvc.perform(get("/api/notifications").with(loggedInAsMarko())
+                        .cookie(new Cookie("JSESSIONID", "browser-session"))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer leaked"))
+                .andExpect(status().isOk());
+        assertThat(BACKEND.authorizationOf("/api/notifications")).contains("Bearer access-token");
+        assertThat(BACKEND.cookieByPath.get("/api/notifications")).isEmpty();
+
+        mvc.perform(get("/api/notifications/1").header(HttpHeaders.AUTHORIZATION, "Bearer leaked"))
+                .andExpect(status().isOk());
+        assertThat(BACKEND.authorizationOf("/api/notifications/1")).isEmpty();
     }
 
     @Test

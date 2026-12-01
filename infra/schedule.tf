@@ -32,7 +32,7 @@ resource "aws_iam_role" "scheduler" {
   tags               = { Owner = local.owners.schedule }
 }
 
-# Start and stop this one RDS instance and change the task count of these four services, nothing else.
+# Start and stop this one RDS instance and change the task count of these five services, nothing else.
 data "aws_iam_policy_document" "scheduler" {
   statement {
     sid       = "StartStopRds"

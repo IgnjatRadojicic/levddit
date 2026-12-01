@@ -34,12 +34,14 @@ flowchart LR
             auth["auth-service<br/>:8081"]
             comm["community-service<br/>:8082"]
             post["post-service<br/>:8083"]
+            notif["notification-service<br/>:8084"]
         end
 
         subgraph db[PostgreSQL]
             sa[(auth schema)]
             sc[(community schema)]
             sp[(post schema)]
+            sn[(notification schema)]
         end
 
         s3[("S3<br/>(Moto locally)")]
@@ -50,11 +52,13 @@ flowchart LR
     gw -->|"/api/auth, /api/users"| auth
     gw -->|"/api/communities"| comm
     gw -->|"/api/posts, /api/comments"| post
+    gw -->|"/api/notifications"| notif
     gw -.->|"fetches public keys<br/>/.well-known/jwks.json"| auth
 
     auth --> sa
     comm --> sc
     post --> sp
+    notif --> sn
     post -->|"post images"| s3
 
     classDef edge    fill:#ffffff,stroke:#0B1F4B,stroke-width:2px,color:#0B1F4B
@@ -65,8 +69,8 @@ flowchart LR
 
     class user,fe edge
     class gw gateway
-    class auth,comm,post service
-    class sa,sc,sp schema
+    class auth,comm,post,notif service
+    class sa,sc,sp,sn schema
     class s3 storage
 
     style stack    fill:transparent,stroke:#0B1F4B,stroke-dasharray:6 4
@@ -80,6 +84,8 @@ flowchart LR
 - **auth-service** handles users, roles and refresh tokens, and signs the JWTs.
 - **community-service** handles communities and memberships.
 - **post-service** handles posts, comments and votes, and stores post images in S3.
+- **notification-service** is an integrated skeleton on port 8084, with JWT security, health checks and its own
+  `notification` schema. Notification endpoints, event delivery and UI are not implemented yet.
 - **Each service owns its own schema.** When data belongs to another service, it is stored
   only as an ID. No cross-schema joins.
 
@@ -88,6 +94,7 @@ flowchart LR
 | Auth | `auth` | Users, refresh tokens |
 | Community | `community` | Communities, memberships |
 | Post | `post` | Posts, images, comments, post votes, comment votes |
+| Notification | `notification` | Skeleton; no business models yet |
 
 Flyway applies each service's migrations on startup, and Hibernate validates the JPA mappings.
 Each service uses the usual Spring layout: `controller`, `service`, `repository`, `entity`, `dto`,
@@ -135,6 +142,7 @@ flowchart LR
             auth["auth-service"]
             comm["community-service"]
             post["post-service"]
+            notif["notification-service"]
         end
 
         rds[("RDS PostgreSQL 17<br/>schema per service")]
@@ -147,8 +155,8 @@ flowchart LR
     cf -->|"everything else"| fe
     cf -->|"/api, /oauth2, /login/oauth2,<br/>/connect, /.well-known, /logout"| alb
     alb --> gw
-    gw --> auth & comm & post
-    gw & auth & comm & post --> rds
+    gw --> auth & comm & post & notif
+    gw & auth & comm & post & notif --> rds
     post --> media
     ecs -.->|"secrets"| sm
 
@@ -159,7 +167,7 @@ flowchart LR
 
     class user,cf,alb,sm edge
     class gw gateway
-    class auth,comm,post service
+    class auth,comm,post,notif service
     class fe,rds,media data
 
     style vpc fill:transparent,stroke:#0B1F4B,stroke-dasharray:6 4
@@ -170,7 +178,7 @@ flowchart LR
 | --- | --- |
 | CloudFront | The only public entry point. Sends the gateway's paths to the ALB and everything else to the React bucket. HTTPS to the browser, HTTP to the ALB. |
 | ALB | Accepts traffic only from CloudFront: its security group allows CloudFront's address list, and its listener forwards only requests carrying the secret `X-Origin-Verify` header (anything else gets 403). |
-| ECS Fargate | The four services, one task each, 0.5 vCPU / 1 GB. Only the gateway is behind the ALB; the others find each other by name through Service Connect (`http://auth-service:8081`, as in Docker Compose). A failing deployment rolls back by itself. |
+| ECS Fargate | The five services, one task each, 0.5 vCPU / 1 GB. Only the gateway is behind the ALB; the others find each other by name through Service Connect (`http://auth-service:8081`, as in Docker Compose). A failing deployment rolls back by itself. |
 | RDS | One PostgreSQL 17 instance, one database, a schema per service. Flyway creates the schemas on startup. Not publicly reachable. The master password is generated and rotated by RDS; the services read it from Secrets Manager themselves. |
 | S3 | Post images, private and versioned. post-service serves them; the browser never reaches the bucket. |
 | Secrets Manager | The JWT signing key and the gateway's OAuth client secret. Terraform creates the secrets empty; the values are put in by hand. |
@@ -181,7 +189,7 @@ Everything runs in the default VPC's public subnets with public IPs and no NAT g
 
 ### Office hours
 
-RDS and the four services run on weekdays only, 08:30-18:00 Belgrade time. EventBridge Scheduler starts RDS at
+RDS and the five services run on weekdays only, 08:30-18:00 Belgrade time. EventBridge Scheduler starts RDS at
 08:15 and the services at 08:30, then stops the services at 18:00 and RDS at 18:10. Outside those hours the site is
 down. The ALB keeps running, because it has no off switch.
 
@@ -192,16 +200,30 @@ aws rds start-db-instance --db-instance-identifier levddit
 aws ecs update-service --cluster levddit --service auth-service --desired-count 1
 ```
 
-Do the same for `community-service`, `post-service` and `gateway`. The next scheduled stop turns them off again.
+Do the same for `community-service`, `post-service`, `notification-service` and `gateway`. The next scheduled stop turns them off again.
 
 ### Deploying the backend
 
 1. Merge the release PR from `develop` into `main`.
-2. The **Service images** workflow builds all four images and pushes them to ECR as `levddit/<service>:<commit SHA>`.
+2. The **Service images** workflow builds all five images and pushes them to ECR as `levddit/<service>:<commit SHA>`.
    It never deploys.
 3. Once it finishes, run the **Terraform apply** workflow on `main` (Actions -> Terraform apply -> Run workflow).
    Each task definition points at the newest image's digest, so only services whose image actually changed are
    redeployed.
+
+When adding `notification-service` to an existing AWS stack, bootstrap its image repository and the image-push
+permissions before running the release workflows. The full Terraform plan reads an image from every repository,
+so the new repository must contain an image first. From `infra/`, with the normal apply credentials:
+
+```bash
+terraform init
+terraform plan -target='aws_ecr_repository.this["notification-service"]' -target=aws_iam_role_policy.github_ecr_push -out=bootstrap.tfplan
+terraform apply bootstrap.tfplan
+```
+
+Review that targeted plan before applying it. Then run **Service images** on `main` and the normal **Terraform
+apply** workflow to create the remaining resources. Targeting is only for this first repository bootstrap.
+If `image_tag` is pinned, choose a release SHA whose images include `notification-service`.
 
 To roll back, set `image_tag` in `infra/variables.tf` to an older commit SHA (ECR keeps the last 10 images) and
 apply again. Set it back to `null` afterwards.

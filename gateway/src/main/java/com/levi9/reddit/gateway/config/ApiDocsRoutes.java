@@ -27,10 +27,12 @@ class ApiDocsRoutes {
     RouterFunction<ServerResponse> serviceApiDocs(   // not apiDocsRoutes: that's this class's own bean name
             @Value("${AUTH_SERVICE_URL:http://localhost:8081}") String authService,
             @Value("${COMMUNITY_SERVICE_URL:http://localhost:8082}") String communityService,
-            @Value("${POST_SERVICE_URL:http://localhost:8083}") String postService) {
+            @Value("${POST_SERVICE_URL:http://localhost:8083}") String postService,
+            @Value("${NOTIFICATION_SERVICE_URL:http://localhost:8084}") String notificationService) {
         return docs("auth", authService)
                 .and(docs("community", communityService))
-                .and(docs("post", postService));
+                .and(docs("post", postService))
+                .and(docs("notification", notificationService));
     }
 
     private static RouterFunction<ServerResponse> docs(String service, String serviceUrl) {
