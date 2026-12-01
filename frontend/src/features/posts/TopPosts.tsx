@@ -24,7 +24,7 @@ export function TopPosts({ period, onPeriodChange }: TopPostsProps) {
           {period === 'WEEK' ? 'Top 10 posts this week' : 'Top 10 posts of all time'}
         </h2>
         <SegmentedControl
-          label=""
+          label="Period"
           value={period}
           options={PERIODS}
           onChange={onPeriodChange}

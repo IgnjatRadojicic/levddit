@@ -26,6 +26,8 @@ public class SecurityConfig {
                         // Service-to-service calls rely on network isolation: post-service is never published and
                         // the gateway has no /internal/** route. No user token is needed or checked here.
                         .requestMatchers("/internal/**").permitAll()
+                        // A caller's own feed: it needs the token, unlike the public post reads below.
+                        .requestMatchers(HttpMethod.GET, "/api/posts/following").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/posts", "/api/posts/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/karma/**").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()

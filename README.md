@@ -272,6 +272,10 @@ fails (failures still fail CI). The status table is in the GitHub run summary, a
   (upvotes minus downvotes), at most ten, without removed posts. `WEEK` (the tab's default) only
   counts posts created in the last 7 days; `ALL` has no time limit. The tab and period live in the
   URL as `/?view=top&period=ALL` (no `period` means `WEEK`), so a ranking can be linked to.
+- The home page's **Following** tab reads `GET /api/posts/following?sort=new|top&page=&size=`: a paginated
+  feed of posts from the communities the caller has joined (active only), newest first or by score. It needs
+  a session, asks community-service for the joined ids over `/internal/communities/members/{userId}/ids`,
+  and keeps its state in the URL as `/?view=following&sort=top&page=2` (no `sort` means `new`).
 - `sort=hot` is in the endpoints document but not implemented yet. It needs activity data from
   post-service's `/internal/posts/community-activity`, which is separate work.
 

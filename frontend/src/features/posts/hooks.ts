@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { CommentRequest, CreatePostRequest, PostListParams, TopPeriod, UpdatePostRequest } from '@/shared/api/contracts/posts'
-import { createComment, createPost, getPost, getTopPosts, listComments, listPosts, removeComment, removePost, updatePost } from '@/shared/api/posts'
+import type { CommentRequest, CreatePostRequest, FollowingPostParams, PostListParams, TopPeriod, UpdatePostRequest } from '@/shared/api/contracts/posts'
+import { createComment, createPost, getPost, getTopPosts, listComments, listFollowingPosts, listPosts, removeComment, removePost, updatePost } from '@/shared/api/posts'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue'
 
@@ -12,6 +12,16 @@ export function usePosts(params: PostListParams, enabled = true) {
   return useQuery({
     queryKey: queryKeys.posts.list(params),
     queryFn: () => listPosts(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  })
+}
+
+/** One page of posts from the caller's joined communities, newest or highest score first. */
+export function useFollowingPosts(params: FollowingPostParams, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.posts.following(params),
+    queryFn: () => listFollowingPosts(params),
     placeholderData: keepPreviousData,
     enabled,
   })

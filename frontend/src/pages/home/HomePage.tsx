@@ -1,32 +1,42 @@
 import { useCallback } from 'react'
 import { useSearchParams } from 'react-router'
+import { FollowingPosts } from '@/features/posts/FollowingPosts'
 import { PostFeed } from '@/features/posts/PostFeed'
 import { TopPosts } from '@/features/posts/TopPosts'
-import type { TopPeriod } from '@/shared/api/contracts/posts'
+import type { FollowingSort, TopPeriod } from '@/shared/api/contracts/posts'
+import { useUrlPage } from '@/shared/hooks/useUrlPage'
 import { cn } from '@/shared/lib/cn'
 
-type View = 'recent' | 'top'
+type View = 'recent' | 'top' | 'following'
 const VIEWS: readonly { value: View; label: string }[] = [
   { value: 'recent', label: 'Recent' },
   { value: 'top', label: 'Top 10' },
+  { value: 'following', label: 'Following' },
 ]
-/** Changing a tab or period stays where the reader is, like the directory's view and sort controls. */
+/** Changing a tab, period or sort stays where the reader is, like the directory's view and sort controls. */
 const KEEP_SCROLL = { preventScrollReset: true }
+const scrollToTop = () => window.scrollTo({ top: 0 })
 
-/** `/`: the forum's front page — the latest posts, or the top 10 of this week / all time. */
+/** `/`: latest posts, the top 10, or posts from communities the reader has joined. */
 export function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const view: View = searchParams.get('view') === 'top' ? 'top' : 'recent'
+  const [page, setPage] = useUrlPage(scrollToTop)
+  const rawView = searchParams.get('view')
+  const view: View = rawView === 'top' || rawView === 'following' ? rawView : 'recent'
   // Opening the Top tab starts on this week; only ALL is an explicit choice in the URL.
   const period: TopPeriod = searchParams.get('period') === 'ALL' ? 'ALL' : 'WEEK'
+  // The Following tab starts on New; only Top is an explicit choice in the URL.
+  const sort: FollowingSort = searchParams.get('sort') === 'top' ? 'top' : 'new'
 
   const changeView = useCallback((next: View) => {
     setSearchParams(prev => {
       const params = new URLSearchParams(prev)
-      // Each visit to the Top tab starts on this week, so no old period follows the reader around.
+      // Each tab starts at its own first page, with only its own controls in the URL.
       params.delete('period')
-      if (next === 'top') params.set('view', 'top')
-      else params.delete('view')
+      params.delete('sort')
+      params.delete('page')
+      if (next === 'recent') params.delete('view')
+      else params.set('view', next)
       return params
     }, KEEP_SCROLL)
   }, [setSearchParams])
@@ -34,8 +44,19 @@ export function HomePage() {
   const changePeriod = useCallback((next: TopPeriod) => {
     setSearchParams(prev => {
       const params = new URLSearchParams(prev)
+      params.delete('page')
       if (next === 'WEEK') params.delete('period')
       else params.set('period', 'ALL')
+      return params
+    }, KEEP_SCROLL)
+  }, [setSearchParams])
+
+  const changeSort = useCallback((next: FollowingSort) => {
+    setSearchParams(prev => {
+      const params = new URLSearchParams(prev)
+      params.delete('page')
+      if (next === 'new') params.delete('sort')
+      else params.set('sort', 'top')
       return params
     }, KEEP_SCROLL)
   }, [setSearchParams])
@@ -64,6 +85,8 @@ export function HomePage() {
 
       {view === 'top' ? (
         <TopPosts period={period} onPeriodChange={changePeriod} />
+      ) : view === 'following' ? (
+        <FollowingPosts sort={sort} onSortChange={changeSort} page={page} onPageChange={setPage} />
       ) : (
         <PostFeed label="Latest posts" emptyText="No posts yet. The first one will show here." />
       )}

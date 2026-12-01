@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import com.levi9.reddit.post.dto.CommentDTO;
 import com.levi9.reddit.post.dto.CreatePostDTO;
 import com.levi9.reddit.post.dto.EditPostDTO;
+import com.levi9.reddit.post.dto.FollowingSort;
 import com.levi9.reddit.post.dto.PageDTO;
 import com.levi9.reddit.post.dto.PostDTO;
 import com.levi9.reddit.post.dto.TopPeriod;
@@ -16,12 +17,14 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import com.levi9.reddit.post.storage.ImageStorage.StoredImage;
 import java.net.URI;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -72,6 +75,18 @@ public class PostController {
     public List<PostDTO> findTop(@RequestParam(defaultValue = "ALL") TopPeriod period,
                                  @AuthenticationPrincipal Jwt jwt) {
         return postQueryService.findTop(period, Actors.idOrNull(jwt));
+    }
+
+    @GetMapping("/following")
+    @Operation(summary = "Posts from the communities you've joined: sort=new (default) or top, paginated. Requires a token")
+    public PageDTO<PostDTO> findFollowing(
+            @RequestParam(defaultValue = "new")
+            @Pattern(regexp = "(?i)new|top", message = "sort must be new or top") String sort,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @AuthenticationPrincipal Jwt jwt) {
+        FollowingSort ordering = FollowingSort.valueOf(sort.toUpperCase(Locale.ROOT));
+        return postQueryService.findFollowing(ordering, Actors.from(jwt).id(), page, size);
     }
 
     @GetMapping("/{id}")

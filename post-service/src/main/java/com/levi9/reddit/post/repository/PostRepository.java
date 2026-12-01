@@ -3,6 +3,7 @@ package com.levi9.reddit.post.repository;
 import com.levi9.reddit.post.entity.Post;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -53,6 +54,9 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     // Same ranking, limited to posts created at or after `since`.
     List<Post> findTop10ByCreatedAtGreaterThanEqualAndRemovedAtIsNullOrderByScoreDescIdDesc(Instant since);
+
+    // The following feed: posts from all of the caller's joined communities. The Pageable carries the ordering.
+    Page<Post> findByCommunityIdInAndRemovedAtIsNull(Collection<Long> communityIds, Pageable pageable);
 
     /**
      * Bulk soft removal when community-service shuts a community down. Both columns are written together so the

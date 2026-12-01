@@ -127,6 +127,25 @@ class CommunityMembershipIntegrationTests {
         assertThat(communityService.getCommunity("frontend", 42L).joined()).isFalse();
     }
 
+    @Test
+    void joinedCommunityIds_skipsInactiveCommunitiesAndOtherUsers() {
+        Community backend = communityRepository.save(new Community("backend", 1L));
+        Community frontend = communityRepository.save(new Community("frontend", 1L));
+        Community archived = communityRepository.save(new Community("archived", 1L));
+        Community someoneElses = communityRepository.save(new Community("other", 1L));
+        archived.deactivate();
+        communityRepository.save(archived);
+
+        communityMemberRepository.saveAll(List.of(
+                member(backend.getId(), Instant.parse("2026-01-01T00:00:00Z")),
+                member(frontend.getId(), Instant.parse("2026-02-01T00:00:00Z")),
+                member(archived.getId(), Instant.parse("2026-03-01T00:00:00Z")),
+                new CommunityMember(new CommunityMemberId(someoneElses.getId(), 7L))));
+
+        assertThat(membershipService.joinedCommunityIds(42L).communityIds())
+                .containsExactlyInAnyOrder(backend.getId(), frontend.getId());
+    }
+
     private static CommunityMember member(long communityId, Instant joinedAt) {
         CommunityMember member = new CommunityMember(new CommunityMemberId(communityId, 42L));
         ReflectionTestUtils.setField(member, "joinedAt", joinedAt);

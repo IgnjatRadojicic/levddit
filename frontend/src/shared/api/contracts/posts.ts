@@ -63,6 +63,14 @@ export interface PostListParams extends PageParams {
 /** `GET /api/posts/top?period=`: the top 10 by score. WEEK: only posts created in the last 7 days. */
 export type TopPeriod = 'ALL' | 'WEEK'
 
+/** `GET /api/posts/following?sort=new|top`: newest first, or highest score first (all time). */
+export type FollowingSort = 'new' | 'top'
+
+/** `GET /api/posts/following?sort=&page=&size=`: posts from the caller's joined communities. */
+export interface FollowingPostParams extends PageParams {
+  sort?: FollowingSort
+}
+
 /** The JSON part of `POST /api/posts` (multipart: this plus up to 3 images). Members only. */
 export interface CreatePostRequest {
   title: string

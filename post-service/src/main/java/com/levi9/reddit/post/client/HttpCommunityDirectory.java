@@ -1,6 +1,7 @@
 package com.levi9.reddit.post.client;
 
 import com.levi9.reddit.post.exception.CommunityServiceUnavailableException;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.web.client.HttpClientErrorException;
@@ -59,7 +60,29 @@ public final class HttpCommunityDirectory implements CommunityDirectory {
         }
     }
 
+    /** {@code GET /internal/communities/members/{userId}/ids}: ids of the user's active memberships. */
+    @Override
+    public List<Long> joinedCommunityIds(long userId) {
+        InternalJoinedCommunities answer;
+        try {
+            answer = http.get().uri("/internal/communities/members/{userId}/ids", userId)
+                    .retrieve()
+                    .body(InternalJoinedCommunities.class);
+        } catch (RestClientException e) {
+            throw new CommunityServiceUnavailableException(e);
+        }
+        if (answer == null || answer.communityIds() == null) {
+            throw new CommunityServiceUnavailableException(
+                    new IllegalStateException("community-service answered without community ids for " + userId));
+        }
+        return answer.communityIds();
+    }
+
     /** The body of {@code GET /internal/communities/{id}} ({@code InternalCommunityDTO} in community-service). */
     private record InternalCommunity(String name, boolean active) {
+    }
+
+    /** The body of {@code GET /internal/communities/members/{userId}/ids}. */
+    private record InternalJoinedCommunities(List<Long> communityIds) {
     }
 }

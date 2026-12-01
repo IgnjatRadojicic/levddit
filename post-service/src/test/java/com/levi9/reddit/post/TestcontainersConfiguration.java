@@ -3,7 +3,10 @@ package com.levi9.reddit.post;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import com.levi9.reddit.post.client.CommunityDirectory;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.springframework.context.annotation.Bean;
@@ -42,7 +45,8 @@ class TestcontainersConfiguration {
 	/**
 	 * Stands in for community-service in tests that start the whole app (the HTTP client itself is tested in
 	 * {@code HttpCommunityDirectoryTest}). Every community is active (named "community" plus its id) and every user a member, except
-	 * {@link #UNAVAILABLE_COMMUNITY} and {@link #NON_MEMBER}.
+	 * {@link #UNAVAILABLE_COMMUNITY} and {@link #NON_MEMBER}. The following feed's joined ids are whatever a test
+	 * sets with {@link #setJoinedCommunities}; empty until then.
 	 */
 	@Bean
 	@Primary
@@ -59,7 +63,21 @@ class TestcontainersConfiguration {
 				awaitMembershipGate(communityId);
 				return member;
 			}
+
+			@Override
+			public List<Long> joinedCommunityIds(long userId) {
+				return joinedCommunities.getOrDefault(userId, List.of());
+			}
 		};
+	}
+
+	/** Sets the communities a test user has joined, for the following feed. */
+	static synchronized void setJoinedCommunities(long userId, List<Long> ids) {
+		joinedCommunities.put(userId, List.copyOf(ids));
+	}
+
+	static synchronized void clearJoinedCommunities() {
+		joinedCommunities.clear();
 	}
 
 	/**
@@ -98,6 +116,7 @@ class TestcontainersConfiguration {
 		}
 	}
 
+	private static final Map<Long, List<Long>> joinedCommunities = new ConcurrentHashMap<>();
 	private static volatile Long blockedCommunity;
 	private static volatile CountDownLatch gatePassed;
 	private static volatile CountDownLatch gateRelease;

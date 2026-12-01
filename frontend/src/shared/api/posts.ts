@@ -3,6 +3,7 @@ import type {
   CommentRequest,
   CommentResponse,
   CreatePostRequest,
+  FollowingPostParams,
   PostListParams,
   PostResponse,
   TopPeriod,
@@ -15,9 +16,9 @@ import { invalid, notBlank, optionalUser, requireUser } from './mock/guards'
 import { handle } from './mock/server'
 
 /*
-  post-service, /api/posts/** and /api/comments/**. The reads (`listPosts`, `getPost`, `listComments`), creating,
-  editing and removing a post, casting and taking back a post vote, and creating and removing comments are real
-  requests. Everything else is still mocked: it answers from the in-memory data with the service's rules
+  post-service, /api/posts/** and /api/comments/**. The reads (`listPosts`, `getTopPosts`, `listFollowingPosts`,
+  `getPost`, `listComments`), creating, editing and removing a post, casting and taking back a post vote, and
+  creating and removing comments are real requests. Everything else is still mocked: it answers from the in-memory data with the service's rules
   (docs/data-model.md, the endpoints doc). Replace each body with a request when the backend is up; the
   signatures stay.
 */
@@ -75,6 +76,11 @@ export function listPosts({ communityId, q, authorId, authorUsername, page, size
 /** `GET /api/posts/top?period=ALL|WEEK`: the 10 highest scores; WEEK only counts posts created in the last 7 days. */
 export function getTopPosts(period: TopPeriod = 'ALL'): Promise<PostResponse[]> {
   return http<PostResponse[]>('/api/posts/top', { query: { period } })
+}
+
+/** `GET /api/posts/following?sort=&page=&size=`: the caller's joined communities, newest or highest score first. Requires a session. */
+export function listFollowingPosts(params: FollowingPostParams = {}): Promise<PageResponse<PostResponse>> {
+  return http<PageResponse<PostResponse>>('/api/posts/following', { query: { ...params } })
 }
 
 /** `GET /api/posts/{id}`: 404 if it does not exist or was removed. */

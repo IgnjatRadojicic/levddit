@@ -8,6 +8,7 @@ import {
   getPost,
   getTopPosts,
   listComments,
+  listFollowingPosts,
   listPosts,
   removeComment,
   removePost,
@@ -67,6 +68,11 @@ describe('post reads (real API)', () => {
       new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }))
     expect(await getTopPosts('WEEK')).toEqual([])
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts/top?period=WEEK')
+  })
+
+  it('asks for the following feed with its sort and page', async () => {
+    expect(await listFollowingPosts({ sort: 'top', page: 2, size: 10 })).toEqual(examplePage)
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts/following?sort=top&page=2&size=10')
   })
 
   it('asks for one post by id', async () => {

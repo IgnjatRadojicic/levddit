@@ -4,6 +4,7 @@ import com.levi9.reddit.community.entity.Community;
 import com.levi9.reddit.community.entity.CommunityMember;
 import com.levi9.reddit.community.entity.CommunityMemberId;
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -33,4 +34,12 @@ public interface CommunityMemberRepository extends JpaRepository<CommunityMember
             """)
     Set<Long> findJoinedCommunityIds(@Param("userId") long userId,
                                      @Param("communityIds") Collection<Long> communityIds);
+
+    /** Ids of all the user's active joined communities, for post-service's following feed. */
+    @Query("""
+            select m.id.communityId from CommunityMember m
+            join Community c on c.id = m.id.communityId
+            where m.id.userId = :userId and c.active = true
+            """)
+    List<Long> findAllJoinedCommunityIds(@Param("userId") long userId);
 }
