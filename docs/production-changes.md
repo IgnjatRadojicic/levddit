@@ -137,7 +137,7 @@ picking up RDS password rotations.
 - **Local:** nginx or the Vite dev server serves React and proxies the gateway paths above to it.
 - **AWS:** one CloudFront distribution is the only public endpoint. Its behaviors send the paths above to the ALB
   (with the `X-Origin-Verify` header the listener requires) and everything else to a private S3 bucket via OAC.
-- `APP_PUBLIC_URL` on all four services is set by Terraform to `https://<cloudfront-domain>` (the
+- `APP_PUBLIC_URL` on all five services is set by Terraform to `https://<cloudfront-domain>` (the
   `cloudfront_domain_name` output), or to `https://<custom_domain>` when one is configured. It is also the JWT issuer
   and the base of the OAuth redirect URI, so keep it stable once tokens have been issued.
 - **Custom domain:** set `custom_domain` and `acm_certificate_arn` (the certificate must be in `us-east-1`, where
@@ -167,10 +167,10 @@ picking up RDS password rotations.
 - **Local:** Postgres is published on `5432` so you can connect from the host.
 - **Production:** do not publish the database port. Only the services should reach it.
 
-## community-service and post-service
+## community-service, post-service and notification-service
 
 ### Access tokens
-- Both services check auth-service's access tokens themselves (`security-convention.md`): the signature with the
+- These services check auth-service's access tokens themselves (`security-convention.md`): the signature with the
   public key from auth-service's `/oauth2/jwks`, and the `iss` claim against the public URL.
 - **Local:** the dev profile falls back to `http://localhost:8081/oauth2/jwks` and `http://localhost:3000`;
   `docker-compose.yml` sets `AUTH_JWKS_URI=http://auth-service:8081/oauth2/jwks`.
@@ -244,3 +244,14 @@ picking up RDS password rotations.
     `APP_COMMUNITYSERVICE_READTIMEOUT` (e.g. `500ms`, `3s`) change them.
   - The calls carry no token: post-service must reach community-service over the private network (see
     community-service, "Internal endpoints").
+
+## notification-service
+
+- Runs internally on port `8084`; the gateway reserves `/api/notifications/**` and uses
+  `NOTIFICATION_SERVICE_URL=http://notification-service:8084` in Compose and ECS.
+- Uses the shared database credentials with its own `notification` schema, managed by Flyway.
+- Requires `AUTH_JWKS_URI` and `APP_PUBLIC_URL` in production, like the other resource servers.
+- `/actuator/health` is public for ECS health checks; application routes require a valid access token.
+  Swagger is available through `/api-docs/notification` at the gateway only in the dev profile.
+- This is infrastructure integration only: notification APIs, recipient ownership checks, event delivery
+  and frontend behavior still need implementation.

@@ -51,7 +51,7 @@ data "aws_iam_policy_document" "github_ecr_push" {
   }
 
   # Push, plus the two reads the workflow uses to skip an image that already exists (tags are immutable).
-  # Only the four levddit repositories: no delete, no repository or policy changes.
+  # Only the five levddit repositories: no delete, no repository or policy changes.
   statement {
     sid = "PushToLevdditRepositories"
     actions = [

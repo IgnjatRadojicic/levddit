@@ -16,7 +16,7 @@ locals {
   trusted_proxies = "172\\.31\\..*"
 
   # Settings every service needs. No SPRING_PROFILES_ACTIVE on purpose: production runs without "dev".
-  # Each service picks its own schema in its application.yml, so one datasource URL fits all four.
+  # Each service picks its own schema in its application.yml, so one datasource URL fits all services.
   # The RDS-managed secret is imported by the application itself (task role), so a rotated password reaches the
   # pool without a task replacement. Its JSON keys become spring.datasource.* (username + password).
   common_env = {
@@ -42,6 +42,7 @@ locals {
       AUTH_SERVICE_URL                                  = "http://auth-service:8081"
       COMMUNITY_SERVICE_URL                             = "http://community-service:8082"
       POST_SERVICE_URL                                  = "http://post-service:8083"
+      NOTIFICATION_SERVICE_URL                          = "http://notification-service:8084"
     })
     auth-service = merge(local.common_env, {
       APP_JWT_KEY_ID = var.jwt_key_id
@@ -64,6 +65,9 @@ locals {
       S3_BUCKET             = aws_s3_bucket.media.bucket
       AWS_REGION            = var.aws_region
     })
+    notification-service = merge(local.common_env, {
+      AUTH_JWKS_URI = local.jwks_uri
+    })
   }
 
   # These two are still injected by ECS at task start, so the execution role reads them. The DB credentials are
@@ -76,7 +80,8 @@ locals {
       APP_OAUTH_GATEWAY_CLIENT_SECRET = aws_secretsmanager_secret.gateway_client_secret.arn
       APP_JWT_PRIVATE_KEY             = aws_secretsmanager_secret.jwt_private_key.arn
     }
-    community-service = {}
-    post-service      = {}
+    community-service    = {}
+    post-service         = {}
+    notification-service = {}
   }
 }

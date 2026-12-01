@@ -1,0 +1,37 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: notification-service
+  cloud:
+    aws:
+      secretsmanager:
+        enabled: false
+  datasource:
+    hikari:
+      schema: notification
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${AUTH_JWKS_URI}
+          issuer-uri: ${APP_PUBLIC_URL}
+          authorities-claim-name: roles
+          authority-prefix: ROLE_
+  flyway:
+    schemas: notification
+    default-schema: notification
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.default_schema: notification
+      hibernate.jdbc.time_zone: UTC
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

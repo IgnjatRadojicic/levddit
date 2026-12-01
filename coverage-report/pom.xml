@@ -9,7 +9,7 @@
     <packaging>pom</packaging>
     <name>Backend coverage</name>
 
-    <!-- Dependencies ensure this report runs after all four services in the reactor. -->
+    <!-- Dependencies ensure this report runs after all five services in the reactor. -->
     <dependencies>
         <dependency>
             <groupId>com.levi9.reddit</groupId>
@@ -29,6 +29,11 @@
         <dependency>
             <groupId>com.levi9.reddit</groupId>
             <artifactId>post-service</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.levi9.reddit</groupId>
+            <artifactId>notification-service</artifactId>
             <version>${project.version}</version>
         </dependency>
     </dependencies>

@@ -42,3 +42,5 @@ springdoc:
         url: /api-docs/post
       - name: auth-service
         url: /api-docs/auth
+      - name: notification-service
+        url: /api-docs/notification

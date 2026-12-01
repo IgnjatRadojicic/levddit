@@ -46,7 +46,7 @@ variable "db_allocated_storage_gb" {
 
 variable "image_tag" {
   type        = string
-  description = "Full git SHA of the images to run, for all four services. Leave null to run the newest image in each ECR repository; set it only to pin a version, e.g. for a rollback."
+  description = "Full git SHA of the images to run, for all five services. Leave null to run the newest image in each ECR repository; set it only to pin a version, e.g. for a rollback."
   default     = null
 
   validation {
@@ -88,7 +88,7 @@ variable "task_size" {
     cpu    = number
     memory = number
   })
-  description = "Fargate size per task, in CPU units (1024 = 1 vCPU) and MiB. Same for all four services."
+  description = "Fargate size per task, in CPU units (1024 = 1 vCPU) and MiB. Same for all five services."
   default = {
     cpu    = 512
     memory = 1024
