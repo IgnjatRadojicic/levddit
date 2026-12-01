@@ -51,6 +51,8 @@ locals {
         local.common_env.SPRING_CONFIG_IMPORT,
         "optional:aws-secretsmanager:${aws_secretsmanager_secret.bootstrap_admin.arn}?prefix=app.bootstrap-admin.",
       ])
+      # Ban and registration events for notification-service (notifications.tf).
+      NOTIFICATION_QUEUE_NAME = aws_sqs_queue.notifications.name
     })
     community-service = merge(local.common_env, {
       AUTH_JWKS_URI    = local.jwks_uri
@@ -63,6 +65,8 @@ locals {
       COMMUNITY_SERVICE_URL = "http://community-service:8082"
       S3_BUCKET             = aws_s3_bucket.media.bucket
       AWS_REGION            = var.aws_region
+      # Comment, removal and upvote-milestone events for notification-service (notifications.tf).
+      NOTIFICATION_QUEUE_NAME = aws_sqs_queue.notifications.name
     })
   }
 
