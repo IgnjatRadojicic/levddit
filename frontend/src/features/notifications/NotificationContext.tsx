@@ -118,7 +118,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         <aside
           role="status"
           aria-live="polite"
-          className="fixed right-4 bottom-4 z-[60] w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line bg-bg shadow-[0_16px_40px_-16px_rgb(20_24_51/0.35)]"
+          className="fixed right-4 top-[calc(var(--app-bar)+1rem)] z-[60] w-[min(24rem,calc(100vw-2rem))] animate-notification-in overflow-hidden rounded-lg border border-line bg-bg shadow-[0_16px_40px_-16px_rgb(20_24_51/0.35)] motion-reduce:animate-none"
         >
           <div className="flex items-start gap-3 p-4">
             <BellRing className="mt-0.5 size-5 flex-none text-accent" aria-hidden="true" />
