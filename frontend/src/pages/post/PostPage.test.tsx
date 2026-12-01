@@ -41,6 +41,7 @@ function render(url: string, cached?: PostResponse) {
 describe('PostPage', () => {
   it('shows the whole post, with the title as the page heading and the image at full size', () => {
     const html = render('/posts/2', post)
+    expect(html).not.toContain('name="robots"')
     expect(html).toContain('<h1 id="post-title"')
     expect(html).toContain('Release notes')
     expect(html).toContain('which a card would cut off')
@@ -52,6 +53,7 @@ describe('PostPage', () => {
 
   it('treats an id that cannot be a post as gone, without asking', () => {
     expect(render('/posts/abc')).toContain('This post is gone')
+    expect(render('/posts/abc')).toContain('<meta name="robots" content="noindex, follow"/>')
     expect(render('/posts/0')).toContain('This post is gone')
   })
 

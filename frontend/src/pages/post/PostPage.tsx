@@ -96,6 +96,7 @@ function PostView({ postId }: { postId: number }) {
 function PostGone() {
   return (
     <div className="rounded-lg border border-line bg-bg px-card-pad py-10 text-center">
+      <meta name="robots" content="noindex, follow" />
       <h1 className="text-h3">This post is gone</h1>
       <p className="mt-2 text-small text-muted">It was removed, or the link is mistyped.</p>
       <Link to={routes.home} className="mt-4 inline-block text-small font-medium text-accent underline underline-offset-2">

@@ -38,6 +38,7 @@ export function CommunityPage() {
   if (shutDown && data) {
     return (
       <section aria-labelledby="community-title" className="grid gap-card-gap">
+        <meta name="robots" content="noindex, follow" />
         <CommunityHeader key={data.id} community={data} shutDown />
         <InactiveCommunityNotice name={data.name} />
         <Link to={routes.communities} className="w-fit text-small font-medium text-accent underline underline-offset-2">Back to communities</Link>
@@ -51,6 +52,7 @@ export function CommunityPage() {
     const community = inactive.data
     return (
       <section aria-labelledby="community-title" className="grid gap-card-gap">
+        <meta name="robots" content="noindex, follow" />
         <header className="flex items-center gap-4 rounded-lg border border-line bg-bg p-card-pad">
           <CommunityAvatar name={community.name} size="md" />
           <div className="min-w-0 flex-1">
@@ -69,6 +71,7 @@ export function CommunityPage() {
   if (error) {
     return (
       <div className="rounded-lg border border-line bg-bg px-card-pad py-10 text-center">
+        {missing && <meta name="robots" content="noindex, follow" />}
         <h1 className="text-h3">{missing ? `l/${name} doesn't exist` : `Couldn't load l/${name}`}</h1>
         <p className="mt-2 text-small text-muted">
           {missing ? 'It may have been shut down, or the link is mistyped.' : 'Check your connection and try again.'}

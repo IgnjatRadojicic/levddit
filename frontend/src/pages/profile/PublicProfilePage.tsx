@@ -22,6 +22,7 @@ export function PublicProfilePage() {
   if (isApiError(error) && error.status === 404) {
     return (
       <div className="rounded-lg border border-line bg-bg px-card-pad py-10 text-center">
+        <meta name="robots" content="noindex, follow" />
         <h1 className="text-h3">This user is unavailable</h1>
         <Link to={routes.home} className="mt-4 inline-block text-small text-accent underline">Back to Home</Link>
       </div>

@@ -104,6 +104,7 @@ describe('PublicProfilePage', () => {
     query.result = { error: new ApiError({ status: 404, title: 'Not Found' }) }
     const html = render()
     expect(html).toContain('This user is unavailable')
+    expect(html).toContain('<meta name="robots" content="noindex, follow"/>')
     expect(html).toContain('href="/"')
   })
 
@@ -112,6 +113,7 @@ describe('PublicProfilePage', () => {
     const html = render()
     expect(html).toContain('Couldn&#x27;t load this profile')
     expect(html).toContain('Try again')
+    expect(html).not.toContain('name="robots"')
   })
 
   it('uses a separate query key for each user', () => {
