@@ -1,0 +1,28 @@
+package com.levi9.reddit.auth.controller;
+
+import com.levi9.reddit.auth.repository.UserRepository;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Public identifiers for the gateway's sitemap, without loading full records. */
+@RestController
+@RequiredArgsConstructor
+public class SitemapController {
+    private final UserRepository repository;
+
+    @GetMapping("/api/users/sitemap/entries")
+    public SitemapPage sitemap(@RequestParam(defaultValue = "0") @Min(0) int page,
+                               @RequestParam(defaultValue = "1000") @Min(1) @Max(1000) int size) {
+        var pageResult = repository.findSitemapUsernames(PageRequest.of(page, size));
+        return new SitemapPage(pageResult.getContent(), pageResult.getTotalPages());
+    }
+
+    public record SitemapPage(List<String> entries, int totalPages) {}
+}
+

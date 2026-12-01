@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +26,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class UserRepositoryTests {
+
+    @Test
+    void sitemapListsOnlyPublicProfilesInIdOrder() {
+        User first = users.save(user("first", "first@example.test"));
+        User deleted = user("deleted", "deleted@example.test"); deleted.delete(); users.save(deleted);
+        User banned = user("banned", "banned@example.test"); banned.ban(first.getId(), "Spam", Instant.now()); users.save(banned);
+        users.save(user("last", "last@example.test"));
+
+        var page = users.findSitemapUsernames(PageRequest.of(0, 2));
+        assertThat(page.getContent()).containsExactly("first", "banned");
+        assertThat(page.getTotalPages()).isEqualTo(2);
+        assertThat(users.findSitemapUsernames(PageRequest.of(1, 2)).getContent()).containsExactly("last");
+    }
 
     @Autowired
     private UserRepository users;

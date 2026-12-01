@@ -11,6 +11,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface CommunityRepository extends JpaRepository<Community, Long> {
+    @Query("select c.name from Community c where c.active = true order by c.id asc")
+    Page<String> findSitemapNames(Pageable pageable);
+
     Page<Community> findByNameContainingIgnoreCase(String name, Pageable pageable);
 
     // Inactive communities stay in the database but never show up in public reads.

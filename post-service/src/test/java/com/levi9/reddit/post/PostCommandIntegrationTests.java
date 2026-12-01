@@ -20,12 +20,14 @@ import com.levi9.reddit.post.storage.S3Properties;
 import software.amazon.awssdk.services.s3.S3Client;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
@@ -46,6 +48,21 @@ import org.springframework.transaction.annotation.Transactional;
 @AutoConfigureMockMvc
 @Transactional
 class PostCommandIntegrationTests {
+
+    @Test
+    void sitemapListsOnlyVisiblePostIdsInIdOrder() {
+        Post first = postRepository.save(new Post("first", 1L, "author", 100L, "community"));
+        Post removed = new Post("removed", 1L, "author", 100L, "community");
+        removed.remove(1L, Instant.now());
+        postRepository.save(removed);
+        Post second = postRepository.save(new Post("second", 1L, "author", 100L, "community"));
+        Post third = postRepository.save(new Post("third", 1L, "author", 100L, "community"));
+        postRepository.flush();
+        var page = postRepository.findSitemapIds(PageRequest.of(0, 2));
+        assertThat(page.getContent()).containsExactly(first.getId(), second.getId());
+        assertThat(page.getTotalPages()).isEqualTo(2);
+        assertThat(postRepository.findSitemapIds(PageRequest.of(1, 2)).getContent()).containsExactly(third.getId());
+    }
 
     private static final long COMMUNITY = 100L;
     private static final long UNAVAILABLE_COMMUNITY = TestcontainersConfiguration.UNAVAILABLE_COMMUNITY;

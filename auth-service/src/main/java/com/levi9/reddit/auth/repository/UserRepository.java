@@ -20,6 +20,9 @@ import org.springframework.data.repository.query.Param;
  */
 public interface UserRepository extends JpaRepository<User, Long> {
 
+    @Query("select u.username from User u where u.deleted = false order by u.id asc")
+    Page<String> findSitemapUsernames(Pageable pageable);
+
     /** All accounts, including deleted ones; filters and paging are applied in the database. */
     @Query("""
             select u from User u

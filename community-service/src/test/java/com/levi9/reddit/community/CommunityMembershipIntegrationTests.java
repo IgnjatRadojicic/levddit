@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -37,6 +38,18 @@ import org.springframework.test.util.ReflectionTestUtils;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class CommunityMembershipIntegrationTests {
+
+    @Test
+    void sitemapListsActiveCommunitiesInIdOrder() {
+        communityRepository.save(new Community("first", 1L));
+        Community removed = new Community("removed", 1L); removed.deactivate(); communityRepository.save(removed);
+        communityRepository.save(new Community("second", 1L));
+        communityRepository.save(new Community("third", 1L));
+        var first = communityRepository.findSitemapNames(PageRequest.of(0, 2));
+        assertThat(first.getContent()).containsExactly("first", "second");
+        assertThat(first.getTotalPages()).isEqualTo(2);
+        assertThat(communityRepository.findSitemapNames(PageRequest.of(1, 2)).getContent()).containsExactly("third");
+    }
 
     @Autowired
     private CommunityRepository communityRepository;
