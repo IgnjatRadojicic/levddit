@@ -8,6 +8,11 @@ spring:
     aws:
       secretsmanager:
         enabled: false
+      sqs:
+        # Never create a missing queue: Terraform owns it, together with its dead-letter queue. A wrong name or
+        # region fails at startup instead of quietly reading an empty queue that has no dead-letter queue.
+        # On AWS the region comes from SPRING_CLOUD_AWS_REGION_STATIC and the task role signs the requests.
+        queue-not-found-strategy: fail
   datasource:
     hikari:
       schema: notification
@@ -35,3 +40,7 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+app:
+  notifications:
+    queue-name: ${NOTIFICATION_QUEUE_NAME:levddit-notifications}   # Terraform sets it on AWS, compose locally
