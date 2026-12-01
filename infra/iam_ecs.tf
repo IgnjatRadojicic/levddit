@@ -128,3 +128,51 @@ resource "aws_iam_role_policy" "send_notifications" {
   role   = aws_iam_role.ecs_task[each.key].id
   policy = data.aws_iam_policy_document.send_notifications.json
 }
+
+# notification-service is the queue's only consumer: receive a message, keep it hidden while it's processed
+# (ChangeMessageVisibility) and delete it once handled. The dead-letter queue is not included: inspecting or
+# redriving failed messages is done by hand, not by the service.
+data "aws_iam_policy_document" "consume_notifications" {
+  statement {
+    actions = [
+      "sqs:ReceiveMessage",
+      "sqs:DeleteMessage",
+      "sqs:ChangeMessageVisibility",
+      "sqs:GetQueueAttributes",
+      "sqs:GetQueueUrl",
+    ]
+    resources = [aws_sqs_queue.notifications.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "consume_notifications" {
+  name   = "consume-notifications"
+  role   = aws_iam_role.ecs_task["notification-service"].id
+  policy = data.aws_iam_policy_document.consume_notifications.json
+}
+
+# Email through SES, only as the verified sender. The resources are every verified identity (sender and, while the
+# account is in the sandbox, the recipients); the condition stops the service from sending as anyone else.
+# No sender configured means no SES identities and no policy.
+data "aws_iam_policy_document" "send_email" {
+  count = var.notification_sender_email == null ? 0 : 1
+
+  statement {
+    actions   = ["ses:SendEmail"]
+    resources = [for identity in aws_sesv2_email_identity.notifications : identity.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ses:FromAddress"
+      values   = [var.notification_sender_email]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "send_email" {
+  count = var.notification_sender_email == null ? 0 : 1
+
+  name   = "send-email"
+  role   = aws_iam_role.ecs_task["notification-service"].id
+  policy = data.aws_iam_policy_document.send_email[0].json
+}
