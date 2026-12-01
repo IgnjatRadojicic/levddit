@@ -65,6 +65,16 @@ output "ecs_cluster_name" {
   value       = aws_ecs_cluster.this.name
 }
 
+output "notification_queue_url" {
+  description = "The queue post-service and auth-service publish notification events to."
+  value       = aws_sqs_queue.notifications.url
+}
+
+output "notification_dlq_url" {
+  description = "Failed notification events end up here after 5 attempts; check it when a notification goes missing."
+  value       = aws_sqs_queue.notifications_dlq.url
+}
+
 output "running_images" {
   description = "The image each service's task definition uses: its digest, and every commit tag on it (an unchanged service's image carries the tags of several commits)."
   value = {

@@ -107,3 +107,24 @@ resource "aws_iam_role_policy" "post_media" {
   role   = aws_iam_role.ecs_task["post-service"].id
   policy = data.aws_iam_policy_document.post_media.json
 }
+
+# The services that report events to notification-service may only put messages on its queue: no reading,
+# no deleting, no other queue. GetQueueUrl lets Spring Cloud AWS address the queue by name.
+locals {
+  notification_producers = toset(["post-service", "auth-service"])
+}
+
+data "aws_iam_policy_document" "send_notifications" {
+  statement {
+    actions   = ["sqs:SendMessage", "sqs:GetQueueUrl"]
+    resources = [aws_sqs_queue.notifications.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "send_notifications" {
+  for_each = local.notification_producers
+
+  name   = "send-notifications"
+  role   = aws_iam_role.ecs_task[each.key].id
+  policy = data.aws_iam_policy_document.send_notifications.json
+}

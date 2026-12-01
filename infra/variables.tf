@@ -111,6 +111,30 @@ variable "log_retention_days" {
   }
 }
 
+variable "notification_sender_email" {
+  type        = string
+  description = "The Gmail address notification emails are sent from, verified in SES by email (no DNS). Null creates no SES identities."
+  default     = "levddit@gmail.com"
+
+  # A verified address can't be DKIM-signed for its own domain, so receivers apply that domain's DMARC policy.
+  # gmail.com's policy is none; levi9.com and proton.me quarantine. Change this check only together with a verified domain.
+  validation {
+    condition     = var.notification_sender_email == null || can(regex("^[a-z0-9._+-]+@gmail\\.com$", var.notification_sender_email))
+    error_message = "notification_sender_email must be a lowercase @gmail.com address: without a verified domain, other senders land in spam."
+  }
+}
+
+variable "ses_verified_recipients" {
+  type        = set(string)
+  description = "Addresses SES may deliver to while the account is in the SES sandbox. Each owner must click AWS's confirmation link once."
+  default     = ["ignjatradojicic@gmail.com"]
+
+  validation {
+    condition     = alltrue([for address in var.ses_verified_recipients : can(regex("^[a-z0-9._+-]+@[a-z0-9.-]+\\.[a-z]{2,}$", address))])
+    error_message = "Each recipient must be a lowercase email address (lowercase keeps one SES identity per address)."
+  }
+}
+
 variable "office_hours" {
   type = object({
     enabled   = bool

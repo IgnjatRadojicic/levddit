@@ -15,7 +15,7 @@ locals {
 # Task definitions point at the image's digest, not a tag: an unchanged service's rebuild only adds another tag to the
 # same image, so its digest, and with it the task definition, stays the same and the service isn't redeployed.
 data "aws_ecr_image" "this" {
-  for_each = local.services
+  for_each = local.deployed_services
 
   repository_name = aws_ecr_repository.this[each.key].name
   image_tag       = var.image_tag
@@ -40,7 +40,7 @@ resource "aws_ecs_cluster" "this" {
 }
 
 resource "aws_cloudwatch_log_group" "this" {
-  for_each = local.services
+  for_each = local.deployed_services
 
   name              = "/ecs/${local.name}/${each.key}"
   retention_in_days = var.log_retention_days
@@ -49,7 +49,7 @@ resource "aws_cloudwatch_log_group" "this" {
 
 # ---------- task definitions: the recipe ----------
 resource "aws_ecs_task_definition" "this" {
-  for_each = local.services
+  for_each = local.deployed_services
 
   family                   = "${local.name}-${each.key}"
   requires_compatibilities = ["FARGATE"] # Fargate, declared here ...
@@ -105,7 +105,7 @@ resource "aws_ecs_task_definition" "this" {
 
 # auth-service, community-service and post-service: internal only, each publishes its name through Service Connect.
 resource "aws_ecs_service" "this" {
-  for_each = { for service, settings in local.services : service => settings if service != "gateway" }
+  for_each = { for service, settings in local.deployed_services : service => settings if service != "gateway" }
 
   name            = each.key
   cluster         = aws_ecs_cluster.this.id

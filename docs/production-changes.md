@@ -244,3 +244,22 @@ picking up RDS password rotations.
     `APP_COMMUNITYSERVICE_READTIMEOUT` (e.g. `500ms`, `3s`) change them.
   - The calls carry no token: post-service must reach community-service over the private network (see
     community-service, "Internal endpoints").
+
+## Notifications (SQS and SES)
+
+### Event queue
+- post-service and auth-service report events (comments, removals, upvote milestones, bans, registrations) to one SQS
+  queue that notification-service reads. A message that fails 5 times moves to a dead-letter queue, kept 14 days.
+- **Production:** Terraform sets `NOTIFICATION_QUEUE_NAME` on both producers. No endpoint and no keys: the ECS task
+  role may send to that queue and nothing else. The queue URLs are the `notification_queue_url` and
+  `notification_dlq_url` outputs.
+
+### Email (SES)
+- Emails are sent from one Gmail address, verified in SES by email, with no DNS (`notification_sender_email`).
+  Without a verified domain, receivers apply the sender domain's DMARC policy, so `@levi9.com` mail would be
+  quarantined; Gmail's policy lets it through, though it can still land in spam.
+- The account is in the SES sandbox: it delivers only to addresses listed in `ses_verified_recipients`, at most 200
+  emails a day. An email to anyone else is rejected, so notification-service must treat that as a permanent failure,
+  not retry it.
+- **After an apply that adds an address:** AWS emails it a confirmation link, valid for 24 hours. Its owner clicks it
+  once. Until then SES won't send from or to that address.
