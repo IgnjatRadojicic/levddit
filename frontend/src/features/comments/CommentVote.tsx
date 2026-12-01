@@ -1,4 +1,4 @@
-import { useIsFetching, useIsMutating, useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { ArrowBigDown, ArrowBigUp } from 'lucide-react'
 import { nextVote, scoreWith } from '@/features/posts/vote'
 import { useCurrentUser } from '@/features/users/useCurrentUser'
@@ -18,10 +18,8 @@ export function CommentVote({ comment }: { comment: CommentResponse }) {
   const { user } = useCurrentUser()
   const prefix = queryKeys.posts.commentPages(comment.postId)
   const mutationKey = [...queryKeys.posts.commentVotes(comment.postId), comment.id]
-  // Lock the post's vote controls until its comment pages have reconciled with the server.
-  const voting = useIsMutating({ mutationKey: queryKeys.posts.commentVotes(comment.postId) }) > 0
-  const refreshing = useIsFetching({ queryKey: prefix }) > 0
-  const pending = voting || refreshing
+  // The mutation cache keeps this comment locked even if its component remounts.
+  const pending = useIsMutating({ mutationKey, exact: true }) > 0
   const mutation = useMutation<void, Error, VoteValue | null, Snapshot>({
     mutationKey,
     mutationFn: value => value === null ? unvoteComment(comment.id) : voteComment(comment.id, value),
@@ -65,7 +63,7 @@ export function CommentVote({ comment }: { comment: CommentResponse }) {
   const score = comment.score
   const scoreText = <span className={cn('min-w-6 text-center font-medium tabular-nums', vote === null ? 'text-ink' : 'text-accent')}>{score}</span>
 
-  if (!user) {
+  if (user === null) {
     return <div className="flex items-center gap-0.5" aria-label={`${score} points`} role="group">
       <a href={routes.login} aria-label="Log in to upvote" className={cn(arrow, 'text-muted hover:bg-surface hover:text-accent')}><ArrowBigUp className="size-5" aria-hidden="true" /></a>
       {scoreText}
@@ -73,7 +71,7 @@ export function CommentVote({ comment }: { comment: CommentResponse }) {
     </div>
   }
 
-  const own = user.id === comment.authorId
+  const own = user?.id === comment.authorId
   return <div className="flex items-center gap-2">
     <div className="flex items-center gap-0.5" aria-label={`${score} points`} role="group">
       {([1, -1] as const).map((value, index) => {
@@ -82,7 +80,7 @@ export function CommentVote({ comment }: { comment: CommentResponse }) {
         return <span key={value} className="contents">
           {index === 1 && scoreText}
           <button type="button" aria-label={value === 1 ? 'Upvote' : 'Downvote'} aria-pressed={pressed}
-            disabled={own || pending} title={own ? "You can't vote on your own comment" : undefined}
+            disabled={user === undefined || own || pending} title={own ? "You can't vote on your own comment" : undefined}
             onClick={() => mutation.mutate(nextVote(vote, value))}
             className={cn(arrow, 'cursor-pointer disabled:cursor-not-allowed disabled:opacity-40', pressed ? 'text-accent' : 'text-muted enabled:hover:bg-surface enabled:hover:text-accent')}>
             <Icon className="size-5" fill={pressed ? 'currentColor' : 'none'} aria-hidden="true" />

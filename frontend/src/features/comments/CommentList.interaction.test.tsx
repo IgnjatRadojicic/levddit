@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/shared/api/errors'
+import { getMe } from '@/shared/api/auth'
+import type { MeResponse } from '@/shared/api/contracts/auth'
 import type { PageResponse } from '@/shared/api/contracts/common'
 import type { CommentResponse } from '@/shared/api/contracts/posts'
 import { queryKeys } from '@/shared/api/queryKeys'
@@ -14,6 +16,7 @@ import { CommentList } from './CommentList'
 vi.mock('@/shared/api/posts', () => ({
   createComment: vi.fn(), removeComment: vi.fn(), listComments: vi.fn(), voteComment: vi.fn(), unvoteComment: vi.fn(),
 }))
+vi.mock('@/shared/api/auth', () => ({ getMe: vi.fn() }))
 
 const comment = { id: 1, postId: 2, authorId: 5, authorUsername: 'marko', content: 'Hello', score: 0, myVote: null, createdAt: '2026-11-25T09:00:00Z' }
 const page: PageResponse<CommentResponse> = { content: [comment], page: 0, size: 20, totalElements: 1, totalPages: 1 }
@@ -22,8 +25,8 @@ let root: Root
 let client: QueryClient
 
 function Location() { const location = useLocation(); return <output>{location.search}</output> }
-function render(user: object | null, location = '/posts/2') {
-  client.setQueryData(queryKeys.me, user)
+function render(user: object | null | undefined, location = '/posts/2') {
+  if (user !== undefined) client.setQueryData(queryKeys.me, user)
   act(() => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[location]}>
     <CommentList postId={2} postAuthorId={5} commentCount={1} /><Location />
   </MemoryRouter></QueryClientProvider>))
@@ -121,6 +124,17 @@ describe('comment actions', () => {
     expect((container.querySelector('button[aria-label="Downvote"]') as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it('keeps arrows disabled while the current user loads, then enables them for a voter', async () => {
+    let finish!: (user: MeResponse) => void
+    vi.mocked(getMe).mockReturnValue(new Promise(resolve => { finish = resolve }))
+    render(undefined)
+    expect(container.querySelector('a[aria-label="Log in to upvote"]')).toBeNull()
+    expect((container.querySelector('button[aria-label="Upvote"]') as HTMLButtonElement).disabled).toBe(true)
+    expect((container.querySelector('button[aria-label="Downvote"]') as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => { finish({ id: 6, username: 'ana', roles: ['USER'] }) })
+    await vi.waitFor(() => expect((container.querySelector('button[aria-label="Upvote"]') as HTMLButtonElement).disabled).toBe(false))
+  })
+
   it('keeps the optimistic vote and lock through remount, then reconciles and supports switching and removing', async () => {
     let finish!: () => void
     vi.mocked(voteComment).mockReturnValueOnce(new Promise(resolve => { finish = resolve })).mockResolvedValue(undefined)
@@ -171,18 +185,53 @@ describe('comment actions', () => {
     await vi.waitFor(() => expect(voteComment).toHaveBeenCalledTimes(2))
   })
 
-  it('keeps controls disabled while the post-vote refresh is pending', async () => {
+  it('allows votes during a background refresh and cancels the stale response', async () => {
     let refresh!: (value: typeof page) => void
-    vi.mocked(voteComment).mockResolvedValue(undefined)
-    vi.mocked(listComments).mockReturnValue(new Promise(resolve => { refresh = resolve }))
+    let finish!: () => void
+    vi.mocked(voteComment).mockReturnValue(new Promise(resolve => { finish = resolve }))
+    vi.mocked(listComments).mockReturnValueOnce(new Promise(resolve => { refresh = resolve }))
     render({ id: 6, username: 'ana', roles: ['USER'] })
     const arrow = () => container.querySelector('button[aria-label="Downvote"]') as HTMLButtonElement
+    act(() => { void client.invalidateQueries({ queryKey: queryKeys.posts.comments(2, 0) }) })
+    await vi.waitFor(() => expect(listComments).toHaveBeenCalledTimes(1))
+    expect(arrow().disabled).toBe(false)
     await act(async () => { click(arrow()) })
-    await vi.waitFor(() => expect(listComments).toHaveBeenCalled())
+    await vi.waitFor(() => expect(voteComment).toHaveBeenCalledWith(1, -1))
     expect(arrow().disabled).toBe(true)
-    click(arrow())
-    expect(voteComment).toHaveBeenCalledTimes(1)
-    await act(async () => { refresh({ ...page, content: [{ ...comment, score: -1, myVote: -1 }] }) })
+    await act(async () => { refresh(page) })
+    expect(arrow().getAttribute('aria-pressed')).toBe('true')
+    vi.mocked(listComments).mockResolvedValue({ ...page, content: [{ ...comment, score: -1, myVote: -1 }] })
+    await act(async () => { finish() })
     await vi.waitFor(() => expect(arrow().disabled).toBe(false))
+    expect(arrow().getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('votes on two comments concurrently, rolling back only the failed vote and refetching after both settle', async () => {
+    let failFirst!: (reason: Error) => void
+    let finishSecond!: () => void
+    const second = { ...comment, id: 2, authorId: 7, authorUsername: 'jane' }
+    const both = { ...page, content: [comment, second], totalElements: 2 }
+    client.setQueryData(queryKeys.posts.comments(2, 0), both)
+    vi.mocked(voteComment).mockImplementation(id => id === 1
+      ? new Promise((_resolve, reject) => { failFirst = reject })
+      : new Promise(resolve => { finishSecond = resolve }))
+    render({ id: 6, username: 'ana', roles: ['USER'] })
+    const up = (name: string) => container.querySelector(`article[aria-label="Comment by ${name}"] button[aria-label="Upvote"]`) as HTMLButtonElement
+    await act(async () => { click(up('marko')) })
+    await vi.waitFor(() => expect(voteComment).toHaveBeenCalledWith(1, 1))
+    await vi.waitFor(() => expect(up('marko').disabled).toBe(true))
+    expect(up('jane').disabled).toBe(false)
+    await act(async () => { click(up('jane')) })
+    await vi.waitFor(() => expect(voteComment).toHaveBeenCalledWith(2, 1))
+    await act(async () => { failFirst(new Error('offline')) })
+    await vi.waitFor(() => expect(up('marko').getAttribute('aria-pressed')).toBe('false'))
+    expect(up('jane').getAttribute('aria-pressed')).toBe('true')
+    expect(up('jane').disabled).toBe(true)
+    expect(listComments).not.toHaveBeenCalled()
+    vi.mocked(listComments).mockResolvedValue({ ...both, content: [comment, { ...second, score: 1, myVote: 1 }] })
+    await act(async () => { finishSecond() })
+    await vi.waitFor(() => expect(listComments).toHaveBeenCalledTimes(1))
+    expect(up('marko').getAttribute('aria-pressed')).toBe('false')
+    expect(up('jane').getAttribute('aria-pressed')).toBe('true')
   })
 })
