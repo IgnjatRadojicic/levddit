@@ -8,9 +8,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -26,14 +23,14 @@ import software.amazon.awssdk.services.sqs.model.GetQueueUrlRequest;
 import software.amazon.awssdk.services.sqs.model.GetQueueUrlResponse;
 import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 import software.amazon.awssdk.services.sqs.model.SqsException;
+import tools.jackson.databind.json.JsonMapper;
 
 class NotificationEventPublisherTest {
     private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
     private final SqsClient sqs = mock(SqsClient.class);
     private final NotificationEventPublisher publisher = new NotificationEventPublisher(
             sqs,
-            JsonMapper.builder().addModule(new JavaTimeModule())
-                    .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).build(),
+            JsonMapper.builder().findAndAddModules().build(),
             Clock.fixed(NOW, ZoneOffset.UTC),
             "notification-events"
     );
@@ -63,8 +60,7 @@ class NotificationEventPublisherTest {
         ArgumentCaptor<SendMessageRequest> request = ArgumentCaptor.forClass(SendMessageRequest.class);
         verify(sqs).sendMessage(request.capture());
         assertThat(request.getValue().queueUrl()).isEqualTo("http://moto:5000/queue");
-        var json = JsonMapper.builder().addModule(new JavaTimeModule())
-                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).build()
+        var json = JsonMapper.builder().findAndAddModules().build()
                 .readTree(request.getValue().messageBody());
         assertThat(json.get("eventId").asText()).isEqualTo(eventId.toString());
         assertThat(json.get("type").asText()).isEqualTo("USER_REGISTERED");
