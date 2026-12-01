@@ -1,8 +1,9 @@
-import type { PageParams, PageResponse, VoteValue } from './contracts/common'
+import type { PageParams, PageResponse, VoteRequest, VoteValue } from './contracts/common'
 import type {
   CommentRequest,
   CommentResponse,
   CreatePostRequest,
+  FollowingPostParams,
   PostListParams,
   PostResponse,
   TopPeriod,
@@ -10,16 +11,13 @@ import type {
 } from './contracts/posts'
 import { ApiError } from './errors'
 import { http } from './http'
-import { db, voteKey, type CommentRow, type PostRow, type UserRow } from './mock/db'
+import { db, voteKey, type CommentRow, type UserRow } from './mock/db'
 import { notBlank, optionalUser, requireUser } from './mock/guards'
-import { handle, newestFirst } from './mock/server'
+import { handle } from './mock/server'
 
 /*
-  post-service, /api/posts/** and /api/comments/**. The reads (`listPosts`, `getPost`, `listComments`), creating,
-  editing and removing a post, and creating, removing and voting on comments are real requests. Post votes have no endpoint yet, so `votePost` and `unvotePost` send nothing.
-  Everything else is still mocked: it
-  answers from the in-memory data with the service's rules (docs/data-model.md, the endpoints doc).
-  Replace each body with a request when the backend is up; the signatures stay.
+  post-service, /api/posts/** and /api/comments/**. Post and comment reads, creating and removing comments,
+  creating, editing and removing posts, and votes on both are real requests. Editing a comment is still mocked.
 */
 
 // The mocked comments' length limit, as post-service's PostLimits.CONTENT_MAX.
@@ -33,25 +31,6 @@ function liveComment(id: number): CommentRow {
 
 function requireAuthor(user: UserRow, authorId: number): void {
   if (user.id !== authorId) throw new ApiError({ status: 403, title: 'Forbidden', detail: 'Only the author can do this' })
-}
-
-function toPost(p: PostRow): PostResponse {
-  const me = optionalUser()
-  return {
-    id: p.id,
-    title: p.title,
-    content: p.content,
-    authorId: p.authorId,
-    authorUsername: p.authorUsername,
-    communityId: p.communityId,
-    communityName: db.communities.find(c => c.id === p.communityId)?.name ?? null,
-    score: p.score,
-    commentCount: p.commentCount,
-    createdAt: p.createdAt,
-    updatedAt: p.updatedAt,
-    images: p.imageUrls.map((url, index) => ({ id: index + 1, url })),
-    myVote: me ? (db.postVotes.get(voteKey(p.id, me.id)) ?? null) : null,
-  }
 }
 
 function toComment(c: CommentRow): CommentResponse {
@@ -80,14 +59,12 @@ export function listPosts({ communityId, q, authorId, authorUsername, page, size
 
 /** `GET /api/posts/top?period=ALL|WEEK`: the 10 highest scores; WEEK only counts posts created in the last 7 days. */
 export function getTopPosts(period: TopPeriod = 'ALL'): Promise<PostResponse[]> {
-  return handle(() => {
-    const since = new Date(Date.now() - 7 * 24 * 3_600_000).toISOString()
-    return db.posts
-      .filter(p => !p.removedAt && (period === 'ALL' || p.createdAt >= since))
-      .sort((a, b) => b.score - a.score || newestFirst(a, b))
-      .slice(0, 10)
-      .map(toPost)
-  })
+  return http<PostResponse[]>('/api/posts/top', { query: { period } })
+}
+
+/** `GET /api/posts/following?sort=&page=&size=`: the caller's joined communities, newest or highest score first. Requires a session. */
+export function listFollowingPosts(params: FollowingPostParams = {}): Promise<PageResponse<PostResponse>> {
+  return http<PageResponse<PostResponse>>('/api/posts/following', { query: { ...params } })
 }
 
 /** `GET /api/posts/{id}`: 404 if it does not exist or was removed. */
@@ -125,16 +102,16 @@ export function removePost(id: number): Promise<void> {
 }
 
 /**
- * `PUT /api/posts/{id}/vote`: cast or change your vote; 422 on your own post. post-service has the vote
- * tables but no endpoint yet, so this sends nothing and a vote lasts until the page reloads.
+ * `PUT /api/posts/{id}/vote`: cast or change your vote; 422 on your own post, 404 if the post is gone.
+ * 204 on success, with no body.
  */
-export function votePost(_id: number, _value: VoteValue): Promise<void> {
-  return Promise.resolve()
+export function votePost(id: number, value: VoteValue): Promise<void> {
+  return http<void>(`/api/posts/${id}/vote`, { method: 'PUT', body: { value } satisfies VoteRequest })
 }
 
-/** `DELETE /api/posts/{id}/vote`: take your vote back. No endpoint yet, see `votePost`. */
-export function unvotePost(_id: number): Promise<void> {
-  return Promise.resolve()
+/** `DELETE /api/posts/{id}/vote`: take your vote back. 204, also when there was no vote. */
+export function unvotePost(id: number): Promise<void> {
+  return http<void>(`/api/posts/${id}/vote`, { method: 'DELETE' })
 }
 
 // ---------------------------------------------------------------- comments

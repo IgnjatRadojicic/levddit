@@ -1,6 +1,6 @@
 import { keepPreviousData, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { CommentRequest, CreatePostRequest, PostListParams, UpdatePostRequest } from '@/shared/api/contracts/posts'
-import { createComment, createPost, getPost, listComments, listPosts, removeComment, removePost, updatePost } from '@/shared/api/posts'
+import type { CommentRequest, CreatePostRequest, FollowingPostParams, PostListParams, TopPeriod, UpdatePostRequest } from '@/shared/api/contracts/posts'
+import { createComment, createPost, getPost, getTopPosts, listComments, listFollowingPosts, listPosts, removeComment, removePost, updatePost } from '@/shared/api/posts'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue'
 
@@ -15,6 +15,21 @@ export function usePosts(params: PostListParams, enabled = true) {
     placeholderData: keepPreviousData,
     enabled,
   })
+}
+
+/** One page of posts from the caller's joined communities, newest or highest score first. */
+export function useFollowingPosts(params: FollowingPostParams, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.posts.following(params),
+    queryFn: () => listFollowingPosts(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  })
+}
+
+/** The 10 highest-scoring posts for one period: this week or all time. */
+export function useTopPosts(period: TopPeriod) {
+  return useQuery({ queryKey: queryKeys.posts.top(period), queryFn: () => getTopPosts(period) })
 }
 
 /** Posts whose title contains what was typed: waits for a 300 ms pause, at most `limit` results. */

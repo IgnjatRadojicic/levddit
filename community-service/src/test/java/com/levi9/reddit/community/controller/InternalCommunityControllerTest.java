@@ -1,5 +1,6 @@
 package com.levi9.reddit.community.controller;
 
+import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
@@ -9,11 +10,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.levi9.reddit.community.dto.InternalCommunityDTO;
+import com.levi9.reddit.community.dto.InternalJoinedCommunitiesDTO;
 import com.levi9.reddit.community.exception.CommunityNotFoundException;
 import com.levi9.reddit.community.exception.GlobalExceptionHandler;
 import com.levi9.reddit.community.config.SecurityConfig;
 import com.levi9.reddit.community.service.CommunityMembershipService;
 import com.levi9.reddit.community.service.CommunityService;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -90,5 +93,19 @@ class InternalCommunityControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.errorType").value("COMMUNITY_NOT_FOUND"));
+    }
+
+    @Test
+    void joinedCommunityIds_withoutToken_returnsTheUsersActiveCommunityIds() throws Exception {
+        given(membershipService.joinedCommunityIds(USER_ID))
+                .willReturn(new InternalJoinedCommunitiesDTO(List.of(7L, 9L)));
+
+        mockMvc.perform(get("/internal/communities/members/{userId}/ids", USER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.communityIds", hasSize(2)))
+                .andExpect(jsonPath("$.communityIds[0]").value(7))
+                .andExpect(jsonPath("$.communityIds[1]").value(9));
+
+        verify(membershipService).joinedCommunityIds(USER_ID);
     }
 }

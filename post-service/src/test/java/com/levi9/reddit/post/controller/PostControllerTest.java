@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.levi9.reddit.post.dto.CommentDTO;
+import com.levi9.reddit.post.dto.FollowingSort;
 import com.levi9.reddit.post.exception.BadRequestException;
 import com.levi9.reddit.post.exception.ErrorType;
 import com.levi9.reddit.post.dto.PageDTO;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -198,6 +200,49 @@ class PostControllerTest {
     }
 
     @Test
+    void findFollowing_withoutOptions_usesTheCallerAndDefaultsToNew() throws Exception {
+        when(postQueryService.findFollowing(FollowingSort.NEW, 42L, 0, 20))
+                .thenReturn(new PageDTO<>(List.of(), 0, 20, 0, 0));
+
+        mockMvc.perform(get("/api/posts/following").with(asUser()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray());
+
+        verify(postQueryService).findFollowing(FollowingSort.NEW, 42L, 0, 20);
+    }
+
+    @Test
+    void findFollowing_passesSortAndPaging() throws Exception {
+        when(postQueryService.findFollowing(FollowingSort.TOP, 42L, 2, 10))
+                .thenReturn(new PageDTO<>(List.of(), 2, 10, 0, 0));
+
+        mockMvc.perform(get("/api/posts/following").with(asUser())
+                        .param("sort", "top").param("page", "2").param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(2))
+                .andExpect(jsonPath("$.size").value(10));
+
+        verify(postQueryService).findFollowing(FollowingSort.TOP, 42L, 2, 10);
+    }
+
+    @Test
+    void findFollowing_withoutToken_isUnauthorized() throws Exception {
+        mockMvc.perform(get("/api/posts/following"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(postQueryService);
+    }
+
+    @Test
+    void findFollowing_withUnknownSort_returnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/posts/following").with(asUser())
+                        .param("sort", "hot"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(postQueryService);
+    }
+
+    @Test
     void getPost_returnsPost() throws Exception {
         when(postQueryService.getPost(1L, null))
                 .thenReturn(new PostDTO(1L, "Hello", "Body", 2L, "luka", 7L, "java", 3, 0, CREATED, null, List.of()));
@@ -258,5 +303,11 @@ class PostControllerTest {
 
         mockMvc.perform(get("/api/posts/99/comments"))
                 .andExpect(status().isNotFound());
+    }
+
+    private static JwtRequestPostProcessor asUser() {
+        return jwt().jwt(j -> j.subject("42")
+                .claim("username", "demo")
+                .claim("roles", List.of("USER")));
     }
 }

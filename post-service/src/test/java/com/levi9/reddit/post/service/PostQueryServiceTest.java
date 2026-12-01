@@ -8,7 +8,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.levi9.reddit.post.client.CommunityDirectory;
 import com.levi9.reddit.post.dto.CommentDTO;
+import com.levi9.reddit.post.dto.FollowingSort;
 import com.levi9.reddit.post.dto.PageDTO;
 import com.levi9.reddit.post.dto.PostDTO;
 import com.levi9.reddit.post.dto.TopPeriod;
@@ -43,9 +45,13 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @ExtendWith(MockitoExtension.class)
 class PostQueryServiceTest {
+
+    @Mock
+    private CommunityDirectory communities;
 
     @Mock
     private PostRepository posts;
@@ -62,13 +68,17 @@ class PostQueryServiceTest {
     @Mock
     private ImageStorage imageStorage;
 
+    @Mock
+    private PlatformTransactionManager transactionManager;
+
     private static final Instant NOW = Instant.parse("2026-11-18T12:00:00Z");
 
     private PostQueryService service;
 
     @BeforeEach
     void setUp() {
-        service = new PostQueryService(posts, votes, comments, commentVotes, imageStorage, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new PostQueryService(communities, posts, votes, comments, commentVotes, imageStorage, Clock.fixed(NOW, ZoneOffset.UTC),
+                transactionManager);
     }
 
     @Test
@@ -204,6 +214,68 @@ class PostQueryServiceTest {
 
         assertThat(result).extracting(PostDTO::title).containsExactly("Recent");
         verify(posts, never()).findTop10ByRemovedAtIsNullOrderByScoreDescIdDesc();
+    }
+
+    @Test
+    void findFollowing_new_asksForTheJoinedCommunitiesNewestFirst() {
+        when(communities.joinedCommunityIds(42L)).thenReturn(List.of(7L, 9L));
+        Post joined = new Post("Joined", 1L, "luka", 7L, "java");
+        ReflectionTestUtils.setField(joined, "id", 3L);
+        when(posts.findByCommunityIdInAndRemovedAtIsNull(eq(List.of(7L, 9L)), any())).thenReturn(page(joined));
+
+        PageDTO<PostDTO> result = service.findFollowing(FollowingSort.NEW, 42L, 0, 20);
+
+        assertThat(result.content()).extracting(PostDTO::title).containsExactly("Joined");
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(posts).findByCommunityIdInAndRemovedAtIsNull(eq(List.of(7L, 9L)), pageable.capture());
+        assertThat(pageable.getValue().getPageNumber()).isZero();
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(20);
+        assertThat(pageable.getValue().getSort())
+                .isEqualTo(Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+    }
+
+    @Test
+    void findFollowing_top_ordersByScoreAndKeepsThePage() {
+        when(communities.joinedCommunityIds(42L)).thenReturn(List.of(7L, 9L));
+        Post post = new Post("Popular", 1L, "luka", 7L, "java");
+        ReflectionTestUtils.setField(post, "id", 4L);
+        when(posts.findByCommunityIdInAndRemovedAtIsNull(eq(List.of(7L, 9L)), any()))
+                .thenReturn(new PageImpl<>(List.of(post), PageRequest.of(1, 10), 11));
+
+        PageDTO<PostDTO> result = service.findFollowing(FollowingSort.TOP, 42L, 1, 10);
+
+        assertThat(result.page()).isEqualTo(1);
+        assertThat(result.size()).isEqualTo(10);
+        assertThat(result.totalElements()).isEqualTo(11);
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(posts).findByCommunityIdInAndRemovedAtIsNull(eq(List.of(7L, 9L)), pageable.capture());
+        assertThat(pageable.getValue().getSort())
+                .isEqualTo(Sort.by(Sort.Order.desc("score"), Sort.Order.desc("id")));
+    }
+
+    @Test
+    void findFollowing_withoutJoinedCommunities_returnsAnEmptyPageWithoutQueryingPosts() {
+        when(communities.joinedCommunityIds(42L)).thenReturn(List.of());
+
+        PageDTO<PostDTO> result = service.findFollowing(FollowingSort.NEW, 42L, 0, 20);
+
+        assertThat(result.content()).isEmpty();
+        assertThat(result.totalElements()).isZero();
+        assertThat(result.totalPages()).isZero();
+        verify(posts, never()).findByCommunityIdInAndRemovedAtIsNull(any(), any());
+    }
+
+    @Test
+    void findFollowing_withCaller_includesTheirVote() {
+        Post post = new Post("Joined", 1L, "luka", 7L, "java");
+        ReflectionTestUtils.setField(post, "id", 5L);
+        when(communities.joinedCommunityIds(42L)).thenReturn(List.of(7L));
+        when(posts.findByCommunityIdInAndRemovedAtIsNull(eq(List.of(7L)), any())).thenReturn(page(post));
+        PostVoteId voteId = new PostVoteId(5L, 42L);
+        when(votes.findAllById(List.of(voteId))).thenReturn(List.of(new PostVote(voteId, (short) 1)));
+
+        assertThat(service.findFollowing(FollowingSort.NEW, 42L, 0, 20).content().getFirst().myVote())
+                .isEqualTo((short) 1);
     }
 
     @Test

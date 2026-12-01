@@ -105,6 +105,45 @@ class HttpCommunityDirectoryTest {
     }
 
     @Nested
+    class JoinedCommunityIds {
+
+        @Test
+        void ok_returnsTheIds() {
+            server.expect(requestTo(BASE + "/internal/communities/members/42/ids"))
+                    .andExpect(method(HttpMethod.GET))
+                    .andRespond(withSuccess("{\"communityIds\":[7,9]}", MediaType.APPLICATION_JSON));
+
+            assertThat(directory.joinedCommunityIds(42)).containsExactly(7L, 9L);
+        }
+
+        @Test
+        void okWithNoMemberships_isEmpty() {
+            server.expect(requestTo(BASE + "/internal/communities/members/42/ids"))
+                    .andRespond(withSuccess("{\"communityIds\":[]}", MediaType.APPLICATION_JSON));
+
+            assertThat(directory.joinedCommunityIds(42)).isEmpty();
+        }
+
+        @Test
+        void serverError_isUnavailable() {
+            server.expect(requestTo(BASE + "/internal/communities/members/42/ids"))
+                    .andRespond(withServerError());
+
+            assertThatThrownBy(() -> directory.joinedCommunityIds(42))
+                    .isInstanceOf(CommunityServiceUnavailableException.class);
+        }
+
+        @Test
+        void okWithoutTheField_isUnavailable() {
+            server.expect(requestTo(BASE + "/internal/communities/members/42/ids"))
+                    .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+            assertThatThrownBy(() -> directory.joinedCommunityIds(42))
+                    .isInstanceOf(CommunityServiceUnavailableException.class);
+        }
+    }
+
+    @Nested
     class NoUsableAnswer {
 
         @Test

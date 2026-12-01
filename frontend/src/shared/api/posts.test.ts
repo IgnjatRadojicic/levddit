@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from './errors'
-import { db, resetMockDb } from './mock/db'
+import { resetMockDb } from './mock/db'
 import { setMockLatency } from './mock/server'
 import {
   createComment,
@@ -8,6 +8,7 @@ import {
   getPost,
   getTopPosts,
   listComments,
+  listFollowingPosts,
   listPosts,
   removeComment,
   removePost,
@@ -53,6 +54,26 @@ describe('post reads (real API)', () => {
   it('sends the community, search and page it is given', async () => {
     await listPosts({ communityId: 3, q: 'tailwind', page: 1, size: 5 })
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts?communityId=3&q=tailwind&page=1&size=5')
+  })
+
+  it('asks for the top posts, defaulting to all time', async () => {
+    const top = [{ id: 7, title: 'React tips', score: 9 }]
+    fetchMock.mockImplementationOnce(async () =>
+      new Response(JSON.stringify(top), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    expect(await getTopPosts()).toEqual(top)
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts/top?period=ALL')
+  })
+
+  it('sends the WEEK period when asked for this week', async () => {
+    fetchMock.mockImplementationOnce(async () =>
+      new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    expect(await getTopPosts('WEEK')).toEqual([])
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts/top?period=WEEK')
+  })
+
+  it('asks for the following feed with its sort and page', async () => {
+    expect(await listFollowingPosts({ sort: 'top', page: 2, size: 10 })).toEqual(examplePage)
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts/following?sort=top&page=2&size=10')
   })
 
   it('asks for one post by id', async () => {
@@ -136,36 +157,34 @@ describe('post reads (real API)', () => {
   })
 })
 
-/** A post as the mock holds it, for the mocked writes below (reads are real requests now). */
-const stored = (id: number) => db.posts.find(p => p.id === id)!
-
-describe('top posts (mocked)', () => {
-  it('keeps the top 10, and WEEK only counts the last 7 days', async () => {
-    const all = await getTopPosts('ALL')
-    expect(all).toHaveLength(10)
-    expect(all[0]!.title).toBe('What we learned moving to Java 25')
-    const week = await getTopPosts('WEEK')
-    expect(week.some(p => p.title === 'What we learned moving to Java 25')).toBe(false)
-  })
-})
-
 describe('votes', () => {
-  it('sends nothing for a post vote while post-service has no vote endpoint', async () => {
-    const fetchMock = vi.fn<typeof fetch>()
+  const fetchMock = vi.fn<typeof fetch>()
+
+  beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
-    try {
-      await votePost(1, -1)
-      await unvotePost(1)
-      expect(fetchMock).not.toHaveBeenCalled()
-    } finally {
-      vi.unstubAllGlobals()
-    }
   })
 
-})
+  afterEach(() => {
+    fetchMock.mockReset()
+    vi.unstubAllGlobals()
+  })
 
-it('hands back copies, so editing a response never edits the mock data', async () => {
-  const [post] = await getTopPosts('ALL')
-  post!.title = 'changed on the client'
-  expect(stored(post!.id).title).not.toBe('changed on the client')
+  it.each([1, -1] as const)('puts a %i vote on the post, with the CSRF header', async value => {
+    vi.stubGlobal('document', { cookie: 'XSRF-TOKEN=gateway-token' })
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }))
+    await expect(votePost(42, value)).resolves.toBeUndefined()
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe('/api/posts/42/vote')
+    expect(init).toMatchObject({ method: 'PUT', body: JSON.stringify({ value }) })
+    expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('gateway-token')
+  })
+
+  it('takes a vote back with a bodyless DELETE and accepts the 204', async () => {
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }))
+    await expect(unvotePost(42)).resolves.toBeUndefined()
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts/42/vote')
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'DELETE' })
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBeUndefined()
+  })
+
 })

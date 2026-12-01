@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.levi9.reddit.community.dto.CommunityDTO;
+import com.levi9.reddit.community.dto.InternalJoinedCommunitiesDTO;
 import com.levi9.reddit.community.dto.PageDTO;
 import com.levi9.reddit.community.entity.Community;
 import com.levi9.reddit.community.entity.CommunityMember;
@@ -115,6 +116,14 @@ class CommunityMembershipServiceTest {
         assertThat(result.size()).isEqualTo(2);
         assertThat(result.totalElements()).isEqualTo(7);
         assertThat(result.totalPages()).isEqualTo(4);
+    }
+
+    @Test
+    void joinedCommunityIds_returnsTheRepositoryIds() {
+        given(members.findAllJoinedCommunityIds(USER_ID)).willReturn(List.of(7L, 9L));
+
+        assertThat(service.joinedCommunityIds(USER_ID))
+                .isEqualTo(new InternalJoinedCommunitiesDTO(List.of(7L, 9L)));
     }
 
     @Test

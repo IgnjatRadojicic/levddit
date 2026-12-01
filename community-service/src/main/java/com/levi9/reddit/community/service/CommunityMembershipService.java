@@ -3,6 +3,7 @@ package com.levi9.reddit.community.service;
 import static com.levi9.reddit.community.service.CommunityService.toPage;
 
 import com.levi9.reddit.community.dto.CommunityDTO;
+import com.levi9.reddit.community.dto.InternalJoinedCommunitiesDTO;
 import com.levi9.reddit.community.dto.PageDTO;
 import com.levi9.reddit.community.entity.Community;
 import com.levi9.reddit.community.entity.CommunityMember;
@@ -59,6 +60,12 @@ public class CommunityMembershipService {
         Pageable pageable = PageRequest.of(page, size);
         Page<Community> joined = members.findJoinedCommunities(userId, pageable);
         return toPage(joined, community -> new CommunityDTO(community.getName(), community.getMemberCount(), true));
+    }
+
+    /** Ids of the user's active memberships, for post-service's following feed. */
+    @Transactional(readOnly = true)
+    public InternalJoinedCommunitiesDTO joinedCommunityIds(long userId) {
+        return new InternalJoinedCommunitiesDTO(members.findAllJoinedCommunityIds(userId));
     }
 
     /** The caller's membership by name; a missing or inactive community is a 404. */

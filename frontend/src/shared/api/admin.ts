@@ -2,6 +2,7 @@ import type { RegisterRequest } from './contracts/auth'
 import type { UserProfileResponse } from './contracts/users'
 import type { PageResponse } from './contracts/common'
 import type { CommunityDetailResponse, CommunitySort, CreateCommunityRequest } from './contracts/communities'
+import type { PostResponse } from './contracts/posts'
 import { http } from './http'
 
 export interface AdminCreateUserRequest extends RegisterRequest {
@@ -48,18 +49,8 @@ export interface AdminCommunityFilters {
   size?: number
 }
 
-/** Actual post-service DTOs: do not depend on the public feed's mock-only fields. */
-export interface ModerationPost {
-  id: number
-  title: string
-  content: string
-  authorUsername: string
-  communityId: number
-  score: number
-  commentCount: number
-  createdAt: string
-  images: { id: number; url: string }[]
-}
+/** The moderation list and public feed both receive post-service's PostDTO. */
+export type ModerationPost = PostResponse
 export interface ModerationComment {
   id: number
   postId: number
