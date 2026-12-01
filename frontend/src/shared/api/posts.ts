@@ -10,16 +10,17 @@ import type {
 } from './contracts/posts'
 import { ApiError } from './errors'
 import { http } from './http'
-import { db, voteKey, type CommentRow, type PostRow, type UserRow } from './mock/db'
+import { db, voteKey, type CommentRow, type UserRow } from './mock/db'
 import { invalid, notBlank, optionalUser, requireUser } from './mock/guards'
-import { handle, newestFirst } from './mock/server'
+import { handle } from './mock/server'
 
 /*
-  post-service, /api/posts/** and /api/comments/**. The reads (`listPosts`, `getPost`, `listComments`), creating,
-  editing and removing a post, and creating and removing comments are real requests. Post votes have no endpoint yet, so `votePost` and `unvotePost` send nothing.
-  Everything else is still mocked: it
-  answers from the in-memory data with the service's rules (docs/data-model.md, the endpoints doc).
-  Replace each body with a request when the backend is up; the signatures stay.
+  post-service, /api/posts/** and /api/comments/**. The reads (`listPosts`, `getTopPosts`, `getPost`,
+  `listComments`), creating, editing and removing a post, and creating and removing comments are real requests.
+  The client still sends nothing for post votes, so `votePost` and `unvotePost` only change the screen.
+  Everything else is still mocked: it answers from the in-memory data with the service's rules
+  (docs/data-model.md, the endpoints doc). Replace each body with a request when the backend is up;
+  the signatures stay.
 */
 
 // The mocked comments' length limit, as post-service's PostLimits.CONTENT_MAX.
@@ -48,25 +49,6 @@ function castVote(votes: Map<string, VoteValue>, target: { id: number; score: nu
   target.score += (value ?? 0) - old
 }
 
-function toPost(p: PostRow): PostResponse {
-  const me = optionalUser()
-  return {
-    id: p.id,
-    title: p.title,
-    content: p.content,
-    authorId: p.authorId,
-    authorUsername: p.authorUsername,
-    communityId: p.communityId,
-    communityName: db.communities.find(c => c.id === p.communityId)?.name ?? null,
-    score: p.score,
-    commentCount: p.commentCount,
-    createdAt: p.createdAt,
-    updatedAt: p.updatedAt,
-    images: p.imageUrls.map((url, index) => ({ id: index + 1, url })),
-    myVote: me ? (db.postVotes.get(voteKey(p.id, me.id)) ?? null) : null,
-  }
-}
-
 function toComment(c: CommentRow): CommentResponse {
   const me = optionalUser()
   return {
@@ -93,14 +75,7 @@ export function listPosts({ communityId, q, authorId, authorUsername, page, size
 
 /** `GET /api/posts/top?period=ALL|WEEK`: the 10 highest scores; WEEK only counts posts created in the last 7 days. */
 export function getTopPosts(period: TopPeriod = 'ALL'): Promise<PostResponse[]> {
-  return handle(() => {
-    const since = new Date(Date.now() - 7 * 24 * 3_600_000).toISOString()
-    return db.posts
-      .filter(p => !p.removedAt && (period === 'ALL' || p.createdAt >= since))
-      .sort((a, b) => b.score - a.score || newestFirst(a, b))
-      .slice(0, 10)
-      .map(toPost)
-  })
+  return http<PostResponse[]>('/api/posts/top', { query: { period } })
 }
 
 /** `GET /api/posts/{id}`: 404 if it does not exist or was removed. */

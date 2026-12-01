@@ -268,6 +268,10 @@ fails (failures still fail CI). The status table is in the GitHub run summary, a
   shut-down communities with `?inactive=true`: the *presence* of the parameter selects the admin
   handler, so `inactive=false` still requires ADMIN. The frontend's searchable directory is
   `/communities`.
+- The home page's **Top 10** tab reads `GET /api/posts/top?period=ALL|WEEK`: posts ranked by score
+  (upvotes minus downvotes), at most ten, without removed posts. `WEEK` (the tab's default) only
+  counts posts created in the last 7 days; `ALL` has no time limit. The tab and period live in the
+  URL as `/?view=top&period=ALL` (no `period` means `WEEK`), so a ranking can be linked to.
 - `sort=hot` is in the endpoints document but not implemented yet. It needs activity data from
   post-service's `/internal/posts/community-activity`, which is separate work.
 
