@@ -34,7 +34,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Read-only queries for posts and comments. Removed posts and comments are never returned. */
 @Service
@@ -54,6 +57,7 @@ public class PostQueryService {
     private final CommentRepository comments;
     private final ImageStorage imageStorage;
     private final Clock clock;
+    private final PlatformTransactionManager transactionManager;
 
     /**
      * Newest posts first. communityId and query are optional and can be combined. authorId and authorUsername
@@ -114,15 +118,26 @@ public class PostQueryService {
     /**
      * A page of visible posts from the communities the caller has joined, newest first or by score. The
      * community ids come from community-service; an empty membership list is an empty page, not an error.
+     *
+     * <p>No database connection is held while community-service answers: {@code SUPPORTS} replaces the class-wide
+     * read-only transaction, so the HTTP call runs outside any transaction, and the posts, votes and images are read
+     * afterwards in one short read-only transaction. {@code SUPPORTS} rather than {@code NOT_SUPPORTED}, so a caller's
+     * existing transaction (a rollback-only test's, for one) is joined instead of suspended.
      */
+    @Transactional(propagation = Propagation.SUPPORTS)
     public PageDTO<PostDTO> findFollowing(FollowingSort sort, long userId, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, sort == FollowingSort.TOP ? TOP_FIRST : NEWEST_FIRST);
         List<Long> communityIds = communities.joinedCommunityIds(userId);
-        Page<Post> result = communityIds.isEmpty()
-                ? Page.empty(pageable)
-                : posts.findByCommunityIdInAndRemovedAtIsNull(communityIds, pageable);
-        Map<Long, Short> myVotes = votesFor(userId, result.getContent());
-        return toPage(result, post -> PostMapper.toResponse(post, myVotes.get(post.getId())));
+        if (communityIds.isEmpty()) {
+            return toPage(Page.<Post>empty(pageable), PostMapper::toResponse);
+        }
+        TransactionTemplate readOnly = new TransactionTemplate(transactionManager);
+        readOnly.setReadOnly(true);
+        return readOnly.execute(status -> {
+            Page<Post> result = posts.findByCommunityIdInAndRemovedAtIsNull(communityIds, pageable);
+            Map<Long, Short> myVotes = votesFor(userId, result.getContent());
+            return toPage(result, post -> PostMapper.toResponse(post, myVotes.get(post.getId())));
+        });
     }
 
     public PostDTO getPost(Long id, Long viewerId) {

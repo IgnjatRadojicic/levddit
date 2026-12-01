@@ -24,6 +24,7 @@ import java.time.Clock;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** Images in post responses and serving one image file. */
 class PostImageQueryTest {
@@ -34,7 +35,8 @@ class PostImageQueryTest {
     private final ImageStorage imageStorage = mock(ImageStorage.class);
     private final PostQueryService service =
             new PostQueryService(mock(CommunityDirectory.class), posts, mock(PostVoteRepository.class),
-                    mock(CommentRepository.class), imageStorage, Clock.systemUTC());
+                    mock(CommentRepository.class), imageStorage, Clock.systemUTC(),
+                    mock(PlatformTransactionManager.class));
 
     private final Post post = withId(new Post("Hello", 1L, "luka", 7L, "java"), 3L);
     private final PostImage first = withId(post.addImage("posts/a.png"), 10L);

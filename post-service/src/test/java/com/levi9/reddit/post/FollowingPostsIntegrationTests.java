@@ -1,5 +1,6 @@
 package com.levi9.reddit.post;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -21,6 +22,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** GET /api/posts/following against real Postgres: only joined communities, both orderings, real paging. */
@@ -96,6 +98,28 @@ class FollowingPostsIntegrationTests {
                 .andExpect(jsonPath("$.content", hasSize(0)))
                 .andExpect(jsonPath("$.totalElements").value(0))
                 .andExpect(jsonPath("$.totalPages").value(0));
+    }
+
+    /**
+     * Like production, no test transaction wraps the request, so a transaction held during the community-service
+     * call would show; the post is committed for real and the lazy images are read after the call.
+     */
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void asksCommunityServiceOutsideAnyTransaction() throws Exception {
+        long community = 7_007L;
+        TestcontainersConfiguration.setJoinedCommunities(USER, List.of(community));
+        Post post = savePost("Committed", community);
+        try {
+            mockMvc.perform(get("/api/posts/following").with(asUser()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content[*].title", contains("Committed")))
+                    .andExpect(jsonPath("$.content[0].images", hasSize(0)));
+
+            assertThat(TestcontainersConfiguration.transactionActiveDuringJoinedLookup()).isFalse();
+        } finally {
+            posts.deleteById(post.getId());
+        }
     }
 
     private Post savePost(String title, long communityId) {

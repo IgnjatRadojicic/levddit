@@ -42,6 +42,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @ExtendWith(MockitoExtension.class)
 class PostQueryServiceTest {
@@ -61,13 +62,17 @@ class PostQueryServiceTest {
     @Mock
     private ImageStorage imageStorage;
 
+    @Mock
+    private PlatformTransactionManager transactionManager;
+
     private static final Instant NOW = Instant.parse("2026-11-18T12:00:00Z");
 
     private PostQueryService service;
 
     @BeforeEach
     void setUp() {
-        service = new PostQueryService(communities, posts, votes, comments, imageStorage, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new PostQueryService(communities, posts, votes, comments, imageStorage, Clock.fixed(NOW, ZoneOffset.UTC),
+                transactionManager);
     }
 
     @Test

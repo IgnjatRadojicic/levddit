@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.DynamicPropertyRegistrar;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -66,6 +67,7 @@ class TestcontainersConfiguration {
 
 			@Override
 			public List<Long> joinedCommunityIds(long userId) {
+				transactionActiveDuringJoinedLookup = TransactionSynchronizationManager.isActualTransactionActive();
 				return joinedCommunities.getOrDefault(userId, List.of());
 			}
 		};
@@ -78,6 +80,12 @@ class TestcontainersConfiguration {
 
 	static synchronized void clearJoinedCommunities() {
 		joinedCommunities.clear();
+		transactionActiveDuringJoinedLookup = null;
+	}
+
+	/** Whether the last joined-communities lookup ran inside a database transaction; null before any lookup. */
+	static Boolean transactionActiveDuringJoinedLookup() {
+		return transactionActiveDuringJoinedLookup;
 	}
 
 	/**
@@ -117,6 +125,7 @@ class TestcontainersConfiguration {
 	}
 
 	private static final Map<Long, List<Long>> joinedCommunities = new ConcurrentHashMap<>();
+	private static volatile Boolean transactionActiveDuringJoinedLookup;
 	private static volatile Long blockedCommunity;
 	private static volatile CountDownLatch gatePassed;
 	private static volatile CountDownLatch gateRelease;
