@@ -1,4 +1,4 @@
-import type { PageParams, PageResponse, VoteValue } from './contracts/common'
+import type { PageParams, PageResponse, VoteRequest, VoteValue } from './contracts/common'
 import type {
   CommentRequest,
   CommentResponse,
@@ -16,10 +16,10 @@ import { handle, newestFirst } from './mock/server'
 
 /*
   post-service, /api/posts/** and /api/comments/**. The reads (`listPosts`, `getPost`, `listComments`), creating,
-  editing and removing a post, and creating and removing comments are real requests. Post votes have no endpoint yet, so `votePost` and `unvotePost` send nothing.
-  Everything else is still mocked: it
-  answers from the in-memory data with the service's rules (docs/data-model.md, the endpoints doc).
-  Replace each body with a request when the backend is up; the signatures stay.
+  editing and removing a post, casting and taking back a post vote, and creating and removing comments are real
+  requests. Everything else is still mocked: it answers from the in-memory data with the service's rules
+  (docs/data-model.md, the endpoints doc). Replace each body with a request when the backend is up; the
+  signatures stay.
 */
 
 // The mocked comments' length limit, as post-service's PostLimits.CONTENT_MAX.
@@ -138,16 +138,16 @@ export function removePost(id: number): Promise<void> {
 }
 
 /**
- * `PUT /api/posts/{id}/vote`: cast or change your vote; 422 on your own post. post-service has the vote
- * tables but no endpoint yet, so this sends nothing and a vote lasts until the page reloads.
+ * `PUT /api/posts/{id}/vote`: cast or change your vote; 422 on your own post, 404 if the post is gone.
+ * 204 on success, with no body.
  */
-export function votePost(_id: number, _value: VoteValue): Promise<void> {
-  return Promise.resolve()
+export function votePost(id: number, value: VoteValue): Promise<void> {
+  return http<void>(`/api/posts/${id}/vote`, { method: 'PUT', body: { value } satisfies VoteRequest })
 }
 
-/** `DELETE /api/posts/{id}/vote`: take your vote back. No endpoint yet, see `votePost`. */
-export function unvotePost(_id: number): Promise<void> {
-  return Promise.resolve()
+/** `DELETE /api/posts/{id}/vote`: take your vote back. 204, also when there was no vote. */
+export function unvotePost(id: number): Promise<void> {
+  return http<void>(`/api/posts/${id}/vote`, { method: 'DELETE' })
 }
 
 // ---------------------------------------------------------------- comments

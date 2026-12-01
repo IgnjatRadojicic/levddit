@@ -57,7 +57,8 @@ export function PostCard({ post, hideCommunity = false, className, moderationAct
       {post.images.length > 0 && <PostImages images={post.images} />}
 
       <footer className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-muted">
-        <PostVote post={post} />
+        {/* A refetch can change myVote while the feed stays put: start the arrows over from the server's vote. */}
+        <PostVote key={`${post.id}:${post.myVote ?? null}`} post={post} />
         <CommentCount postId={post.id} count={post.commentCount} />
         <ShareButton postId={post.id} />
       </footer>
