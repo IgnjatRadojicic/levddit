@@ -118,8 +118,8 @@ export function Offices({ offices, title, lead }: OfficesProps) {
           <div className="absolute top-[calc(100%+16px)] left-1/2 z-[4] flex -translate-x-1/2 gap-2.5 md:top-auto md:bottom-5">
             <button type="button" className={
                 'grid size-11 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-p-surface p-0 text-p-accent transition-[scale,background-color] duration-160 ease-[ease] ' +
-                'hover:scale-[1.06] hover:bg-white active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-white ' +
-                'md:size-12 md:bg-[rgb(255_255_255/0.92)] md:shadow-[0_6px_20px_-8px_rgb(10_16_48/0.45)]'
+                'hover:scale-[1.06] hover:bg-p-bg active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-white ' +
+                'md:size-12 md:bg-p-bg md:shadow-[0_6px_20px_-8px_rgb(10_16_48/0.45)]'
               } aria-label="Previous office" onClick={() => go(index - 1)}>
               <svg className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]" viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M12.5 4.5 7 10l5.5 5.5" />
@@ -127,8 +127,8 @@ export function Offices({ offices, title, lead }: OfficesProps) {
             </button>
             <button type="button" className={
                 'grid size-11 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-p-surface p-0 text-p-accent transition-[scale,background-color] duration-160 ease-[ease] ' +
-                'hover:scale-[1.06] hover:bg-white active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-white ' +
-                'md:size-12 md:bg-[rgb(255_255_255/0.92)] md:shadow-[0_6px_20px_-8px_rgb(10_16_48/0.45)]'
+                'hover:scale-[1.06] hover:bg-p-bg active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-white ' +
+                'md:size-12 md:bg-p-bg md:shadow-[0_6px_20px_-8px_rgb(10_16_48/0.45)]'
               } aria-label="Next office" onClick={() => go(index + 1)}>
               <svg className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]" viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M7.5 4.5 13 10l-5.5 5.5" />
@@ -137,8 +137,8 @@ export function Offices({ offices, title, lead }: OfficesProps) {
             {count > 1 && !reduced && (
               <button type="button" className={
                   'grid size-11 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-p-surface p-0 text-p-accent transition-[scale,background-color] duration-160 ease-[ease] ' +
-                  'hover:scale-[1.06] hover:bg-white active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-white ' +
-                  'md:size-12 md:bg-[rgb(255_255_255/0.92)] md:shadow-[0_6px_20px_-8px_rgb(10_16_48/0.45)]'
+                  'hover:scale-[1.06] hover:bg-p-bg active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-white ' +
+                  'md:size-12 md:bg-p-bg md:shadow-[0_6px_20px_-8px_rgb(10_16_48/0.45)]'
                 } aria-label={paused ? 'Play the office slideshow' : 'Pause the office slideshow'} onClick={() => setPaused(p => !p)}>
                 {paused ? <Play className="size-5" aria-hidden="true" /> : <Pause className="size-5" aria-hidden="true" />}
               </button>

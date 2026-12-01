@@ -15,7 +15,7 @@ const scrollToTop = () => window.scrollTo({ top: 0 })
 
 function NotificationRow({ notification, onRead }: { notification: NotificationItem; onRead: () => void }) {
   return (
-    <li className={`flex items-start gap-4 border-b border-line px-4 py-5 last:border-b-0 sm:px-6 ${notification.read ? 'bg-[color-mix(in_oklab,var(--accent)_5%,var(--bg))]' : ''}`}>
+    <li className={`flex items-start gap-4 border-b border-line px-4 py-5 last:border-b-0 sm:px-6 ${notification.read ? 'bg-(--notification-read-bg)' : 'bg-(--notification-unread-bg)'}`}>
       <span className="mt-0.5 grid size-10 flex-none place-items-center rounded-full bg-surface text-accent">
         {notification.title.includes('upvote')
           ? <TrendingUp className="size-5" aria-hidden="true" />

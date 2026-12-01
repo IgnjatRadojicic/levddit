@@ -7,12 +7,19 @@ import com.levi9.reddit.auth.exception.DomainException;
 import com.levi9.reddit.auth.exception.ErrorType;
 import com.levi9.reddit.auth.exception.ForbiddenException;
 import com.levi9.reddit.auth.exception.NotFoundException;
+import com.levi9.reddit.auth.notification.NotificationEvent;
+import com.levi9.reddit.auth.notification.NotificationEventType;
+import com.levi9.reddit.auth.notification.UserBannedPayload;
 import com.levi9.reddit.auth.repository.UserRepository;
 import com.levi9.reddit.auth.security.AuthorizationRevoker;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,10 +32,13 @@ import static org.mockito.Mockito.when;
 
 class UserBanServiceTest {
     private static final Long ADMIN_ID = 7L;
+    private static final Instant NOW = Instant.parse("2026-12-01T13:40:00Z");
 
     private final UserRepository users = mock(UserRepository.class);
     private final AuthorizationRevoker authorizations = mock(AuthorizationRevoker.class);
-    private final UserBanService service = new UserBanService(users, authorizations);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final UserBanService service = new UserBanService(users, authorizations, events,
+            Clock.fixed(NOW, ZoneOffset.UTC));
     private User user;
 
     @BeforeEach
@@ -53,6 +63,20 @@ class UserBanServiceTest {
     }
 
     @Test
+    void banReportsTheBanWithTheStoredReason() {
+        service.ban("reader", ADMIN_ID, "  spam  ");
+
+        ArgumentCaptor<Object> published = ArgumentCaptor.forClass(Object.class);
+        verify(events).publishEvent(published.capture());
+        assertThat(published.getValue()).isInstanceOfSatisfying(NotificationEvent.class, event -> {
+            assertThat(event.type()).isEqualTo(NotificationEventType.USER_BANNED);
+            assertThat(event.occurredAt()).isEqualTo(NOW);
+            assertThat(event.eventId()).isNotNull();
+            assertThat(event.payload()).isEqualTo(new UserBannedPayload(42L, "reader", "spam"));
+        });
+    }
+
+    @Test
     void unbanClearsAllBanFields() {
         user.ban(ADMIN_ID, "spam", Instant.now());
 
@@ -63,13 +87,14 @@ class UserBanServiceTest {
         assertThat(user.getBannedBy()).isNull();
         assertThat(user.getBannedAt()).isNull();
         verifyNoInteractions(authorizations); // an unban brings no session back
+        verifyNoInteractions(events); // and no email
     }
 
     @Test
     void unknownUserIsNotFound() {
         assertErrorType(() -> service.ban("nobody", ADMIN_ID, "spam"), NotFoundException.class, ErrorType.USER_NOT_FOUND);
         assertErrorType(() -> service.unban("nobody"), NotFoundException.class, ErrorType.USER_NOT_FOUND);
-        verifyNoInteractions(authorizations);
+        verifyNoInteractions(authorizations, events);
     }
 
     @Test
@@ -79,6 +104,7 @@ class UserBanServiceTest {
         assertErrorType(() -> service.ban("reader", ADMIN_ID, "spam"), NotFoundException.class, ErrorType.USER_NOT_FOUND);
         assertErrorType(() -> service.unban("reader"), NotFoundException.class, ErrorType.USER_NOT_FOUND);
         assertThat(user.isBanned()).isFalse();
+        verifyNoInteractions(events);
     }
 
     @Test
@@ -87,7 +113,7 @@ class UserBanServiceTest {
 
         assertErrorType(() -> service.ban("reader", ADMIN_ID, "spam"), ForbiddenException.class, ErrorType.ADMIN_BAN_FORBIDDEN);
         assertThat(user.isBanned()).isFalse();
-        verifyNoInteractions(authorizations);
+        verifyNoInteractions(authorizations, events);
     }
 
     @Test
@@ -99,7 +125,7 @@ class UserBanServiceTest {
         assertThat(user.getBanReason()).isEqualTo("original");
         assertThat(user.getBannedBy()).isEqualTo(1L);
         assertThat(user.getBannedAt()).isEqualTo(originalAt);
-        verifyNoInteractions(authorizations);
+        verifyNoInteractions(authorizations, events);
     }
 
     @Test

@@ -29,12 +29,12 @@ services:
       <<: *db-env
       SPRING_PROFILES_ACTIVE: dev   # local shortcuts (generated JWT key, local client secret): application-dev.yml
       NOTIFICATION_QUEUE_NAME: ${NOTIFICATION_QUEUE_NAME:-levddit-notifications}
-      APP_SQS_ENDPOINT: http://moto:5000
+      APP_SQS_ENDPOINT: http://moto:5000   # Moto, a fake SQS for notification events; local only
     depends_on:
       postgres:
         condition: service_healthy
       moto:
-        condition: service_healthy
+        condition: service_healthy   # the notification queues exist (docker/moto/init-sqs.py)
 
   community-service:
     build: ./community-service

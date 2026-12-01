@@ -53,7 +53,7 @@ export function ImagePicker({ images, onChange, disabled = false }: ImagePickerP
                 onClick={() => remove(index)}
                 disabled={disabled}
                 aria-label={`Remove ${file.name}`}
-                className="absolute top-1.5 right-1.5 grid size-7 cursor-pointer place-items-center rounded-full bg-ink/70 text-white hover:bg-ink disabled:cursor-wait"
+                className="absolute top-1.5 right-1.5 grid size-7 cursor-pointer place-items-center rounded-full bg-[rgb(20_24_51/0.7)] text-white hover:bg-[rgb(20_24_51)] disabled:cursor-wait"
               >
                 <X className="size-4" aria-hidden="true" />
               </button>
