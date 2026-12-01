@@ -19,6 +19,7 @@
 		<module>auth-service</module>
 		<module>community-service</module>
 		<module>post-service</module>
+		<module>notification-service</module>
 		<module>coverage-report</module>
 	</modules>
 </project>

@@ -46,7 +46,7 @@ variable "db_allocated_storage_gb" {
 
 variable "image_tag" {
   type        = string
-  description = "Full git SHA of the images to run, for all four services. Leave null to run the newest image in each ECR repository; set it only to pin a version, e.g. for a rollback."
+  description = "Full git SHA of the images to run, for all five services. Leave null to run the newest image in each ECR repository; set it only to pin a version, e.g. for a rollback."
   default     = null
 
   validation {
@@ -88,7 +88,7 @@ variable "task_size" {
     cpu    = number
     memory = number
   })
-  description = "Fargate size per task, in CPU units (1024 = 1 vCPU) and MiB. Same for all four services."
+  description = "Fargate size per task, in CPU units (1024 = 1 vCPU) and MiB. Same for all five services."
   default = {
     cpu    = 512
     memory = 1024
@@ -108,6 +108,30 @@ variable "log_retention_days" {
   validation {
     condition     = contains([1, 3, 5, 7, 14, 30, 60, 90], var.log_retention_days)
     error_message = "Use one of the retention values CloudWatch accepts (1, 3, 5, 7, 14, 30, 60, 90)."
+  }
+}
+
+variable "notification_sender_email" {
+  type        = string
+  description = "The Gmail address notification emails are sent from, verified in SES by email (no DNS). Null creates no SES identities."
+  default     = "levddit@gmail.com"
+
+  # A verified address can't be DKIM-signed for its own domain, so receivers apply that domain's DMARC policy.
+  # gmail.com's policy is none; levi9.com and proton.me quarantine. Change this check only together with a verified domain.
+  validation {
+    condition     = var.notification_sender_email == null || can(regex("^[a-z0-9._+-]+@gmail\\.com$", var.notification_sender_email))
+    error_message = "notification_sender_email must be a lowercase @gmail.com address: without a verified domain, other senders land in spam."
+  }
+}
+
+variable "ses_verified_recipients" {
+  type        = set(string)
+  description = "Addresses SES may deliver to while the account is in the SES sandbox. Each owner must click AWS's confirmation link once."
+  default     = ["ignjatradojicic@gmail.com"]
+
+  validation {
+    condition     = alltrue([for address in var.ses_verified_recipients : can(regex("^[a-z0-9._+-]+@[a-z0-9.-]+\\.[a-z]{2,}$", address))])
+    error_message = "Each recipient must be a lowercase email address (lowercase keeps one SES identity per address)."
   }
 }
 

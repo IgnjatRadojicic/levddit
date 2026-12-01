@@ -1,8 +1,8 @@
 name: Service images
 
-# Builds the four backend images and pushes them to ECR as levddit/<service>:<commit SHA>.
+# Builds the five backend images and pushes them to ECR as levddit/<service>:<commit SHA>.
 # Runs on main only. It never deploys: ECS picks an image tag separately.
-# All four are built on every run, so one SHA names a complete release of the backend.
+# All five are built on every run, so one SHA names a complete release of the backend.
 on:
   push:
     branches: [ "main" ]
@@ -11,6 +11,7 @@ on:
       - 'community-service/**'
       - 'gateway/**'
       - 'post-service/**'
+      - 'notification-service/**'
       - 'pom.xml'
       - '.github/workflows/images.yml'
   workflow_dispatch:
@@ -35,9 +36,9 @@ jobs:
       id-token: write    # lets the job ask GitHub for the OIDC token it trades for AWS credentials
 
     strategy:
-      fail-fast: false   # one service failing doesn't cancel the other three
+      fail-fast: false   # one service failing doesn't cancel the others
       matrix:
-        service: [ gateway, auth-service, community-service, post-service ]
+        service: [ gateway, auth-service, community-service, post-service, notification-service ]
 
     env:
       REPOSITORY: levddit/${{ matrix.service }}

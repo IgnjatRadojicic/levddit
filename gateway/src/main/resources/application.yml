@@ -81,6 +81,14 @@ spring:
                 - RemoveRequestHeader=Authorization
                 - RemoveRequestHeader=Cookie
                 - TokenRelay=
+            - id: notification-service
+              uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/notifications/**
+              filters:
+                - RemoveRequestHeader=Authorization
+                - RemoveRequestHeader=Cookie
+                - TokenRelay=
 
 app:
   oauth:

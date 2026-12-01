@@ -18,8 +18,8 @@ resource "aws_security_group" "gateway" {
   tags        = { Name = "${local.name}-gateway" }
 }
 
-# One group for all three internal services, so any of them can reach the others on 8081-8083. Separate groups
-# per service would allow only the calls in use (post -> community, community/post -> auth); kept simple for dev.
+# One group for all internal services, so any of them can reach the others on 8081-8084. Separate groups
+# per service would allow only the calls in use (post -> community, services -> auth); kept simple for dev.
 resource "aws_security_group" "internal" {
   name        = "${local.name}-internal"
   description = "auth, community and post tasks: from the gateway and each other only"
@@ -70,7 +70,7 @@ resource "aws_vpc_security_group_ingress_rule" "internal_from_gateway" {
   referenced_security_group_id = aws_security_group.gateway.id
   ip_protocol                  = "tcp"
   from_port                    = 8081
-  to_port                      = 8083
+  to_port                      = 8084
 }
 
 resource "aws_vpc_security_group_ingress_rule" "internal_from_internal" {
@@ -79,7 +79,7 @@ resource "aws_vpc_security_group_ingress_rule" "internal_from_internal" {
   referenced_security_group_id = aws_security_group.internal.id
   ip_protocol                  = "tcp"
   from_port                    = 8081
-  to_port                      = 8083
+  to_port                      = 8084
 }
 
 # ---------- outbound for tasks ----------

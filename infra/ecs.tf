@@ -1,11 +1,11 @@
-# The four backend services on Fargate. No servers to manage: each task gets its own small VM, its own network card
+# The five backend services on Fargate. No servers to manage: each task gets its own small VM, its own network card
 # in the VPC and its own security group. A service keeps the wanted number of tasks running and replaces them on
 # failure or deploy. Roles come from iam_ecs.tf, the media bucket from media.tf, the target group from alb.tf.
 
 # The services' environment variables and secrets are in ecs_env.tf.
 
 locals {
-  # All four services, whichever resource created them (schedule.tf scales every one).
+  # All five services, whichever resource created them (schedule.tf scales every one).
   ecs_services = merge(aws_ecs_service.this, { gateway = aws_ecs_service.gateway })
 }
 
@@ -15,7 +15,7 @@ locals {
 # Task definitions point at the image's digest, not a tag: an unchanged service's rebuild only adds another tag to the
 # same image, so its digest, and with it the task definition, stays the same and the service isn't redeployed.
 data "aws_ecr_image" "this" {
-  for_each = local.services
+  for_each = local.deployed_services
 
   repository_name = aws_ecr_repository.this[each.key].name
   image_tag       = var.image_tag
@@ -40,7 +40,7 @@ resource "aws_ecs_cluster" "this" {
 }
 
 resource "aws_cloudwatch_log_group" "this" {
-  for_each = local.services
+  for_each = local.deployed_services
 
   name              = "/ecs/${local.name}/${each.key}"
   retention_in_days = var.log_retention_days
@@ -49,7 +49,7 @@ resource "aws_cloudwatch_log_group" "this" {
 
 # ---------- task definitions: the recipe ----------
 resource "aws_ecs_task_definition" "this" {
-  for_each = local.services
+  for_each = local.deployed_services
 
   family                   = "${local.name}-${each.key}"
   requires_compatibilities = ["FARGATE"] # Fargate, declared here ...
@@ -100,12 +100,12 @@ resource "aws_ecs_task_definition" "this" {
 }
 
 # ---------- services: the supervisor ----------
-# Two resources instead of one: the gateway is created after the other three. Service Connect gives a client the names
+# Two resources instead of one: the gateway is created after the other four. Service Connect gives a client the names
 # that exist when its deployment is created; created in parallel, the gateway once missed post-service's name.
 
-# auth-service, community-service and post-service: internal only, each publishes its name through Service Connect.
+# auth-service, community-service, post-service and notification-service: internal only, each publishes its name through Service Connect.
 resource "aws_ecs_service" "this" {
-  for_each = { for service, settings in local.services : service => settings if service != "gateway" }
+  for_each = { for service, settings in local.deployed_services : service => settings if service != "gateway" }
 
   name            = each.key
   cluster         = aws_ecs_cluster.this.id
