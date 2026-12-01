@@ -309,5 +309,7 @@ html[data-radius="round"] { --r-sm: 10px; --r-md: 16px; --r-lg: 24px; --r-btn: 9
 .ground-inverse { background: var(--bg); color: var(--ink); }
   /* the Levi9-blue band */
   .ground-brand { --bg: var(--p-accent); --surface: color-mix(in oklab, var(--p-accent) 88%, var(--p-accent-ink)); --ink: var(--p-accent-ink); --muted: color-mix(in oklab, var(--p-accent-ink) 82%, var(--p-accent)); --card: var(--surface); --action: var(--p-accent-ink); --action-ink: var(--p-accent); background: var(--bg); color: var(--ink); }
+  /* Brand sections need a contrasting accent for keyboard focus in either theme. */
+  .ground-brand { --accent: var(--action); --accent-ink: var(--action-ink); }
   .ground-brand { --line: color-mix(in oklab, var(--ink) 16%, transparent); --line-strong: color-mix(in oklab, var(--ink) 30%, transparent); }
 }
