@@ -285,6 +285,8 @@ fails (failures still fail CI). The status table is in the GitHub run summary, a
 
 ## Notes
 
+- Search discovery: the gateway generates `/robots.txt` and paginated XML sitemaps for public content.
+  See [search discovery and deployment](docs/SEARCH.md) for routing, visibility, and rollout checks.
 - The community list is `GET /api/communities?sort=new|top&name=&page=&size=`. It returns active
   communities with only their name and member count; the default order is `new`. Admins list
   shut-down communities with `?inactive=true`: the *presence* of the parameter selects the admin

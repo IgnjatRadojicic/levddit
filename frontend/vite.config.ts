@@ -24,7 +24,10 @@ const welcomeSlash: Plugin = {
  * The gateway's paths, the same list as nginx.conf. '/api' covers '/api-docs' too; the logout key is a regex so it
  * matches /logout exactly. Everything else, /signin and /signup included, is the React app.
  */
-const gatewayPaths = ['/api', '/oauth2', '/login/oauth2', '^/logout$', '/connect', '/.well-known', '/swagger-ui', '/v3/api-docs']
+const gatewayPaths = [
+  '/api', '/oauth2', '/login/oauth2', '^/logout$', '/connect', '/.well-known', '/swagger-ui', '/v3/api-docs',
+  '^/robots\\.txt$', '^/sitemap(?:-[a-z]+(?:-[0-9]+)?)?\\.xml$',
+]
 /**
  * The same headers nginx.conf sends: Host stays localhost:3000 (no changeOrigin), plus X-Forwarded-For and -Proto.
  * Not `xfwd: true`: it also adds X-Forwarded-Host and -Port, and with those the gateway hands auth-service a host
