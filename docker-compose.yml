@@ -28,9 +28,12 @@ services:
     environment:
       <<: *db-env
       SPRING_PROFILES_ACTIVE: dev   # local shortcuts (generated JWT key, local client secret): application-dev.yml
+      APP_SQS_ENDPOINT: http://moto:5000   # Moto, a fake SQS for notification events; local only
     depends_on:
       postgres:
         condition: service_healthy
+      moto:
+        condition: service_started
 
   community-service:
     build: ./community-service
