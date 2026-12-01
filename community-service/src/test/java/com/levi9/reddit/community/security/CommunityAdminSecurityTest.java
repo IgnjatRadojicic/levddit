@@ -109,7 +109,7 @@ class CommunityAdminSecurityTest {
     @Test
     void create_asAdmin_isAllowed() throws Exception {
         given(communityService.create(anyString(), nullable(String.class), anyLong()))
-                .willReturn(new CommunityDetailDTO(1L, "backend", "Backend discussion", 0, Instant.now()));
+                .willReturn(new CommunityDetailDTO(1L, "backend", "Backend discussion", 1L, 0, Instant.now(), false));
 
         mockMvc.perform(post("/api/communities")
                         .with(admin())
@@ -119,7 +119,7 @@ class CommunityAdminSecurityTest {
     }
 
     @Test
-    void patchDeleteAndReactivate_asUser_areForbidden() throws Exception {
+    void patchAndDelete_asUser_areForbidden() throws Exception {
         mockMvc.perform(patch("/api/communities/backend")
                         .with(regularUser())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -129,9 +129,6 @@ class CommunityAdminSecurityTest {
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(delete("/api/communities/backend").with(regularUser()))
-                .andExpect(status().isForbidden());
-
-        mockMvc.perform(post("/api/communities/backend/reactivate").with(regularUser()))
                 .andExpect(status().isForbidden());
     }
 
@@ -151,7 +148,7 @@ class CommunityAdminSecurityTest {
 
     @Test
     void readsStayPublic() throws Exception {
-        given(communityService.findCommunities(CommunitySort.NEW, null, 0, 20))
+        given(communityService.findCommunities(CommunitySort.NEW, null, 0, 20, null))
                 .willReturn(new PageDTO<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/api/communities"))

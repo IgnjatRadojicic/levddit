@@ -4,22 +4,27 @@ import lombok.RequiredArgsConstructor;
 import com.levi9.reddit.post.dto.CommentDTO;
 import com.levi9.reddit.post.dto.CreatePostDTO;
 import com.levi9.reddit.post.dto.EditPostDTO;
+import com.levi9.reddit.post.dto.FollowingSort;
 import com.levi9.reddit.post.dto.PageDTO;
 import com.levi9.reddit.post.dto.PostDTO;
 import com.levi9.reddit.post.dto.TopPeriod;
+import com.levi9.reddit.post.dto.VoteRequest;
 import com.levi9.reddit.post.service.PostCommandService;
 import com.levi9.reddit.post.service.PostQueryService;
+import com.levi9.reddit.post.service.PostVoteService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import com.levi9.reddit.post.storage.ImageStorage.StoredImage;
 import java.net.URI;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -32,6 +37,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -49,6 +55,7 @@ public class PostController {
 
     private final PostQueryService postQueryService;
     private final PostCommandService postCommandService;
+    private final PostVoteService postVoteService;
 
     @GetMapping
     @Operation(summary = "Latest posts, optionally filtered by community, author or title")
@@ -58,20 +65,34 @@ public class PostController {
             @RequestParam(required = false) @Min(1) Long authorId,
             @RequestParam(required = false) @Size(max = 30) String authorUsername,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return postQueryService.findPosts(communityId, q, authorId, authorUsername, page, size);
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @AuthenticationPrincipal Jwt jwt) {
+        return postQueryService.findPosts(communityId, q, authorId, authorUsername, page, size, Actors.idOrNull(jwt));
     }
 
     @GetMapping("/top")
     @Operation(summary = "Top 10 posts by score: of all time, or only posts created in the last 7 days")
-    public List<PostDTO> findTop(@RequestParam(defaultValue = "ALL") TopPeriod period) {
-        return postQueryService.findTop(period);
+    public List<PostDTO> findTop(@RequestParam(defaultValue = "ALL") TopPeriod period,
+                                 @AuthenticationPrincipal Jwt jwt) {
+        return postQueryService.findTop(period, Actors.idOrNull(jwt));
+    }
+
+    @GetMapping("/following")
+    @Operation(summary = "Posts from the communities you've joined: sort=new (default) or top, paginated. Requires a token")
+    public PageDTO<PostDTO> findFollowing(
+            @RequestParam(defaultValue = "new")
+            @Pattern(regexp = "(?i)new|top", message = "sort must be new or top") String sort,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @AuthenticationPrincipal Jwt jwt) {
+        FollowingSort ordering = FollowingSort.valueOf(sort.toUpperCase(Locale.ROOT));
+        return postQueryService.findFollowing(ordering, Actors.from(jwt).id(), page, size);
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "A single post; 404 if it doesn't exist or was removed")
-    public PostDTO getPost(@PathVariable Long id) {
-        return postQueryService.getPost(id);
+    public PostDTO getPost(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        return postQueryService.getPost(id, Actors.idOrNull(jwt));
     }
 
     @GetMapping("/{id}/comments")
@@ -79,8 +100,9 @@ public class PostController {
     public PageDTO<CommentDTO> findComments(
             @PathVariable Long id,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return postQueryService.findComments(id, page, size);
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @AuthenticationPrincipal Jwt jwt) {
+        return postQueryService.findComments(id, page, size, Actors.idOrNull(jwt));
     }
 
     // The bucket is private: image files are served through here, which also hides them with their post.
@@ -125,6 +147,22 @@ public class PostController {
     @Operation(summary = "Soft remove (author or ADMIN). 204, also if already removed. 403 otherwise, 404 if missing")
     public void delete(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
         postCommandService.delete(id, Actors.from(jwt));
+    }
+
+    @PutMapping("/{id}/vote")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Upvote (1) or downvote (-1) a post. 422 on your own post or an invalid value, "
+            + "404 if missing or removed")
+    public void vote(@PathVariable long id, @Valid @RequestBody VoteRequest request,
+                     @AuthenticationPrincipal Jwt jwt) {
+        postVoteService.vote(id, request.value(), Actors.from(jwt));
+    }
+
+    @DeleteMapping("/{id}/vote")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Take your vote back. 204 even if there was no vote, 404 if missing or removed")
+    public void unvote(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
+        postVoteService.unvote(id, Actors.from(jwt));
     }
 
     private static List<byte[]> bytesOf(List<MultipartFile> files) {

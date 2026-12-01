@@ -6,8 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.levi9.reddit.community.client.PostServiceClient;
 import com.levi9.reddit.community.dto.CommunityDTO;
 import com.levi9.reddit.community.dto.CommunityDetailDTO;
 import com.levi9.reddit.community.dto.CommunitySort;
@@ -16,9 +18,12 @@ import com.levi9.reddit.community.dto.PageDTO;
 import com.levi9.reddit.community.entity.Community;
 import com.levi9.reddit.community.exception.CommunityNotFoundException;
 import com.levi9.reddit.community.exception.ConflictException;
+import com.levi9.reddit.community.entity.CommunityMemberId;
+import com.levi9.reddit.community.repository.CommunityMemberRepository;
 import com.levi9.reddit.community.repository.CommunityRepository;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -30,12 +35,19 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class CommunityServiceTest {
 
     @Mock
     private CommunityRepository communities;
+
+    @Mock
+    private PostServiceClient postServiceClient;
+
+    @Mock
+    private CommunityMemberRepository members;
 
     @InjectMocks
     private CommunityService service;
@@ -79,9 +91,9 @@ class CommunityServiceTest {
         community.updateMemberCount(7);
         when(communities.findByActiveTrue(any())).thenReturn(page(community));
 
-        PageDTO<CommunityDTO> result = service.findCommunities(CommunitySort.NEW, null, 0, 20);
+        PageDTO<CommunityDTO> result = service.findCommunities(CommunitySort.NEW, null, 0, 20, null);
 
-        assertThat(result.content()).containsExactly(new CommunityDTO("backend", 7));
+        assertThat(result.content()).containsExactly(new CommunityDTO("backend", 7, false));
         assertThat(result.totalElements()).isEqualTo(1);
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
@@ -96,7 +108,7 @@ class CommunityServiceTest {
     void findCommunities_withTopSortsByMemberCount() {
         when(communities.findByActiveTrue(any())).thenReturn(page(new Community("backend", 42L)));
 
-        service.findCommunities(CommunitySort.TOP, null, 0, 20);
+        service.findCommunities(CommunitySort.TOP, null, 0, 20, null);
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         verify(communities).findByActiveTrue(pageable.capture());
@@ -112,9 +124,9 @@ class CommunityServiceTest {
                 .thenReturn(page(community));
 
         PageDTO<CommunityDTO> result =
-                service.findCommunities(CommunitySort.NEW, "  back  ", 0, 20);
+                service.findCommunities(CommunitySort.NEW, "  back  ", 0, 20, null);
 
-        assertThat(result.content()).containsExactly(new CommunityDTO("backend", 7));
+        assertThat(result.content()).containsExactly(new CommunityDTO("backend", 7, false));
         verify(communities).findByActiveTrueAndNameContainingIgnoreCase(eq("back"), any());
         verify(communities, never()).findByActiveTrue(any());
     }
@@ -123,7 +135,7 @@ class CommunityServiceTest {
     void findCommunities_withBlankNameUsesTheUnfilteredQuery() {
         when(communities.findByActiveTrue(any())).thenReturn(page(new Community("backend", 42L)));
 
-        service.findCommunities(CommunitySort.NEW, "   ", 0, 20);
+        service.findCommunities(CommunitySort.NEW, "   ", 0, 20, null);
 
         verify(communities).findByActiveTrue(any());
         verify(communities, never()).findByActiveTrueAndNameContainingIgnoreCase(any(), any());
@@ -138,7 +150,7 @@ class CommunityServiceTest {
 
         PageDTO<CommunityDTO> result = service.findInactiveCommunities(CommunitySort.NEW, null, 0, 20);
 
-        assertThat(result.content()).containsExactly(new CommunityDTO("archived", 3));
+        assertThat(result.content()).containsExactly(new CommunityDTO("archived", 3, false));
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         verify(communities).findByActiveFalse(pageable.capture());
         assertThat(pageable.getValue().getSort())
@@ -165,7 +177,7 @@ class CommunityServiceTest {
 
         PageDTO<CommunityDTO> result = service.findInactiveCommunities(CommunitySort.NEW, "  arch  ", 0, 20);
 
-        assertThat(result.content()).containsExactly(new CommunityDTO("archived", 0));
+        assertThat(result.content()).containsExactly(new CommunityDTO("archived", 0, false));
         verify(communities).findByActiveFalseAndNameContainingIgnoreCase(eq("arch"), any());
         verify(communities, never()).findByActiveFalse(any());
     }
@@ -177,7 +189,7 @@ class CommunityServiceTest {
         community.updateMemberCount(7);
         when(communities.findActiveByName("backend")).thenReturn(Optional.of(community));
 
-        CommunityDetailDTO result = service.getCommunity("backend");
+        CommunityDetailDTO result = service.getCommunity("backend", null);
 
         assertThat(result.id()).isEqualTo(community.getId());
         assertThat(result.name()).isEqualTo("backend");
@@ -187,10 +199,50 @@ class CommunityServiceTest {
     }
 
     @Test
+    void findCommunities_withViewer_marksOnlyTheJoinedCommunitiesWithOneQuery() {
+        Community backend = withId(new Community("backend", 42L), 1L);
+        Community frontend = withId(new Community("frontend", 42L), 2L);
+        when(communities.findByActiveTrue(any())).thenReturn(new PageImpl<>(List.of(backend, frontend)));
+        when(members.findJoinedCommunityIds(5L, List.of(1L, 2L))).thenReturn(Set.of(2L));
+
+        PageDTO<CommunityDTO> result = service.findCommunities(CommunitySort.NEW, null, 0, 20, 5L);
+
+        assertThat(result.content()).containsExactly(
+                new CommunityDTO("backend", 0, false), new CommunityDTO("frontend", 0, true));
+    }
+
+    @Test
+    void findCommunities_withoutViewer_neverLooksUpMemberships() {
+        when(communities.findByActiveTrue(any())).thenReturn(page(new Community("backend", 42L)));
+
+        PageDTO<CommunityDTO> result = service.findCommunities(CommunitySort.NEW, null, 0, 20, null);
+
+        assertThat(result.content()).extracting(CommunityDTO::joined).containsExactly(false);
+        verifyNoInteractions(members);
+    }
+
+    @Test
+    void getCommunity_withMemberViewer_isJoined() {
+        Community community = withId(new Community("backend", 42L), 1L);
+        when(communities.findActiveByName("backend")).thenReturn(Optional.of(community));
+        when(members.existsById(new CommunityMemberId(1L, 5L))).thenReturn(true);
+
+        assertThat(service.getCommunity("backend", 5L).joined()).isTrue();
+    }
+
+    @Test
+    void getCommunity_withoutViewer_isNotJoinedAndNeverLooksUpMembership() {
+        when(communities.findActiveByName("backend")).thenReturn(Optional.of(new Community("backend", 42L)));
+
+        assertThat(service.getCommunity("backend", null).joined()).isFalse();
+        verifyNoInteractions(members);
+    }
+
+    @Test
     void getCommunity_missingOrInactive_throwsNotFound() {
         when(communities.findActiveByName("missing")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.getCommunity("missing"))
+        assertThatThrownBy(() -> service.getCommunity("missing", null))
                 .isInstanceOf(CommunityNotFoundException.class)
                 .hasMessage("Community not found: missing");
     }
@@ -260,15 +312,25 @@ class CommunityServiceTest {
     }
 
     @Test
-    void deactivateAndReactivate_toggleTheActiveFlag() {
+    void deactivate_removesPostsThenShutsDownPermanently() {
         Community community = new Community("backend", 1L);
+        ReflectionTestUtils.setField(community, "id", 7L);
         when(communities.findByName("backend")).thenReturn(Optional.of(community));
 
-        service.deactivate("backend");
-        assertThat(community.isActive()).isFalse();
+        service.deactivate("backend", 42L);
 
-        service.reactivate("backend");
-        assertThat(community.isActive()).isTrue();
+        assertThat(community.isActive()).isFalse();
+        verify(postServiceClient).removePosts(7L, 42L);
+    }
+
+    @Test
+    void deactivate_missingCommunity_doesNotCallPostService() {
+        when(communities.findByName("missing")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.deactivate("missing", 42L))
+                .isInstanceOf(CommunityNotFoundException.class)
+                .hasMessage("Community not found: missing");
+        verifyNoInteractions(postServiceClient);
     }
 
     @Test
@@ -278,10 +340,11 @@ class CommunityServiceTest {
         assertThatThrownBy(() -> service.updateDescription("missing", "text"))
                 .isInstanceOf(CommunityNotFoundException.class)
                 .hasMessage("Community not found: missing");
-        assertThatThrownBy(() -> service.deactivate("missing"))
-                .isInstanceOf(CommunityNotFoundException.class);
-        assertThatThrownBy(() -> service.reactivate("missing"))
-                .isInstanceOf(CommunityNotFoundException.class);
+    }
+
+    private static Community withId(Community community, long id) {
+        ReflectionTestUtils.setField(community, "id", id);
+        return community;
     }
 
     private static <T> Page<T> page(T item) {

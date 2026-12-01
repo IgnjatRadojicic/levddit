@@ -14,6 +14,7 @@ export interface CommunityResponse {
 /** `GET /api/communities/{name}`: `CommunityDetailDTO.java`. Its `id` is what lists and creates posts. */
 export interface CommunityDetailResponse {
   id: number
+  creatorId: number
   name: string
   description: string | null
   memberCount: number
@@ -25,6 +26,9 @@ export interface CommunityDetailResponse {
 export interface CommunityMembershipResponse {
   joined: boolean
 }
+
+/** `GET /api/communities/members/me?page=&size=` returns a `PageResponse<CommunityResponse>` of the
+ * caller's joined communities, most recently joined first. Requires a session. */
 
 /** `new`: newest first. `top`: most members. `hot` is not supported by the backend. */
 export type CommunitySort = 'new' | 'top'

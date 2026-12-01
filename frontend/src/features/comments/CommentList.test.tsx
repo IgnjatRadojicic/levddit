@@ -14,6 +14,7 @@ const comment: CommentResponse = {
   authorUsername: 'marko',
   content: 'Works for us.\nThanks!',
   score: 3,
+  myVote: null,
   createdAt: '2026-11-25T09:00:00Z',
 }
 

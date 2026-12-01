@@ -1,4 +1,4 @@
-import { Link, Outlet } from 'react-router'
+import { Link, Outlet, ScrollRestoration } from 'react-router'
 import { externalDocuments } from '@/shared/config/routes'
 import { LinkProvider, type AppLinkProps } from '@/shared/ui/Link'
 
@@ -10,10 +10,14 @@ function RouterLink({ href, ...rest }: AppLinkProps) {
   return <Link to={href} {...rest} />
 }
 
-/** Wraps every route: shared links (buttons, nav) go through the router. */
+/**
+ * Wraps every route: shared links (buttons, nav) go through the router. Back and forward return to where the page
+ * was scrolled; any other navigation starts at the top (or at the `#hash` element, when it is already on the page).
+ */
 export function RootLayout() {
   return (
     <LinkProvider component={RouterLink}>
+      <ScrollRestoration />
       <Outlet />
     </LinkProvider>
   )

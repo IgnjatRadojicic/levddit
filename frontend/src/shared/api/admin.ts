@@ -2,6 +2,7 @@ import type { RegisterRequest } from './contracts/auth'
 import type { UserProfileResponse } from './contracts/users'
 import type { PageResponse } from './contracts/common'
 import type { CommunityDetailResponse, CommunitySort, CreateCommunityRequest } from './contracts/communities'
+import type { PostResponse } from './contracts/posts'
 import { http } from './http'
 
 export interface AdminCreateUserRequest extends RegisterRequest {
@@ -48,18 +49,8 @@ export interface AdminCommunityFilters {
   size?: number
 }
 
-/** Actual post-service DTOs: do not depend on the public feed's mock-only fields. */
-export interface ModerationPost {
-  id: number
-  title: string
-  content: string
-  authorUsername: string
-  communityId: number
-  score: number
-  commentCount: number
-  createdAt: string
-  images: { id: number; url: string }[]
-}
+/** The moderation list and public feed both receive post-service's PostDTO. */
+export type ModerationPost = PostResponse
 export interface ModerationComment {
   id: number
   postId: number
@@ -83,7 +74,6 @@ export const adminApi = {
   createCommunity: (body: CreateCommunityRequest) => http<CommunityDetailResponse>('/api/communities', { method: 'POST', body }),
   editCommunity: (name: string, description: string) => http<void>(communityPath(name), { method: 'PATCH', body: { description } }),
   deactivateCommunity: (name: string) => http<void>(communityPath(name), { method: 'DELETE' }),
-  reactivateCommunity: (name: string) => http<void>(`${communityPath(name)}/reactivate`, { method: 'POST' }),
   banUser: (username: string, reason: string) => http<void>(banPath(username), { method: 'POST', body: { reason } }),
   unbanUser: (username: string) => http<void>(banPath(username), { method: 'DELETE' }),
   posts: (q: string, page: number) => http<PageResponse<ModerationPost>>('/api/posts', { query: { q: q || undefined, page, size: 10 } }),

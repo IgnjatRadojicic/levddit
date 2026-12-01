@@ -9,8 +9,8 @@ import { useEffect } from 'react'
  * @param stale      that answer belongs to the previous page (`isPlaceholderData`)
  */
 export function pastLastPage(page: number, totalPages: number | undefined, stale: boolean): number | null {
-  if (stale || totalPages === undefined || totalPages === 0 || page < totalPages) return null
-  return totalPages - 1
+  if (stale || totalPages === undefined || page === 0 || page < totalPages) return null
+  return Math.max(0, totalPages - 1)
 }
 
 /** Moves to the last page when the URL points past it, by the rule in {@link pastLastPage}. */

@@ -1,4 +1,4 @@
-import type { PageResponse } from './contracts/common'
+import type { PageParams, PageResponse } from './contracts/common'
 import {
   type CommunityDetailResponse,
   type CommunityListParams,
@@ -7,6 +7,7 @@ import {
   type UpdateCommunityRequest,
 } from './contracts/communities'
 import { http } from './http'
+/* community-service, /api/communities/**. All operations use the real API. */
 
 /**
  * `GET /api/communities?sort=&name=&inactive=&page=&size=`: active communities, newest first by
@@ -54,17 +55,19 @@ export function getCommunityMembership(name: string): Promise<CommunityMembershi
   return http<CommunityMembershipResponse>(`${communityPath(name)}/members/me`)
 }
 
+/** `GET /api/communities/members/me`: the caller's joined communities, newest join first; 401 when logged out. */
+export function listMyCommunities(params: PageParams = {}): Promise<PageResponse<CommunityResponse>> {
+  return http<PageResponse<CommunityResponse>>('/api/communities/members/me', {
+    query: { page: params.page, size: params.size },
+  })
+}
+
 /** `PATCH /api/communities/{name}` (ADMIN): the description only; the name never changes. */
 export function updateCommunityDescription(name: string, request: UpdateCommunityRequest): Promise<void> {
   return http<void>(communityPath(name), { method: 'PATCH', body: request })
 }
 
-/** `DELETE /api/communities/{name}` (ADMIN): shut down; nothing is deleted. */
+/** `DELETE /api/communities/{name}` (ADMIN): permanent shut-down; its posts are removed too. */
 export function deactivateCommunity(name: string): Promise<void> {
   return http<void>(communityPath(name), { method: 'DELETE' })
-}
-
-/** `POST /api/communities/{name}/reactivate` (ADMIN): undo a shutdown. */
-export function reactivateCommunity(name: string): Promise<void> {
-  return http<void>(`${communityPath(name)}/reactivate`, { method: 'POST' })
 }

@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { getCommunity, getCommunityMembership, listCommunities } from '@/shared/api/communities'
-import type { PageResponse } from '@/shared/api/contracts/common'
+import { getCommunity, getCommunityMembership, listCommunities, listMyCommunities } from '@/shared/api/communities'
+import type { PageParams, PageResponse } from '@/shared/api/contracts/common'
 import type { CommunityListParams, CommunityResponse } from '@/shared/api/contracts/communities'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue'
@@ -34,6 +34,15 @@ export function useCommunitySearch(query: string, limit = 8) {
     isLoading: query.trim() !== '' && (typing || result.isLoading),
     query: settled,
   }
+}
+
+/** The signed-in user's joined communities. Only enabled with a session, so no request is sent while logged out. */
+export function useMyCommunities(params: PageParams, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.communities.mineList(params),
+    queryFn: () => listMyCommunities(params),
+    enabled,
+  })
 }
 
 /** Whether the signed-in user has joined this community. Nothing is asked while logged out. */

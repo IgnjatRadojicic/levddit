@@ -188,7 +188,29 @@ picking up RDS password rotations.
   `/internal/**` route to the gateway. These calls carry no user token and no service secret, so the network boundary
   is the only control.
 
+### post-service client
+- Shutting a community down calls post-service's `POST /internal/posts/communities/{id}/remove` with the acting admin's
+  id in `X-Actor-Id`. post-service soft-removes the community's posts, so they disappear from every feed. No answer,
+  a timeout or a 5xx is a 503 `POST_SERVICE_UNAVAILABLE`: the shutdown rolls back and nothing is half-deleted.
+- post-service persists a per-community barrier (`community_post_barriers`, Flyway `V4`) in the same transaction as the
+  bulk removal. Post creation locks that row inside its own write transaction, so a request that passed the
+  community checks before the shutdown either commits before the removal (and is removed with the rest) or is
+  rejected with 422 `COMMUNITY_UNAVAILABLE`. No post can be inserted after the removal has committed.
+- **Local:** `docker-compose.yml` sets `POST_SERVICE_URL=http://post-service:8083`; the dev profile falls back to
+  `http://localhost:8083`. community-service does **not** depend on post-service at startup (that would be a cycle).
+- **Production:**
+  - `POST_SERVICE_URL`: post-service's internal address. The service refuses to start without it.
+  - Timeouts default to 1 s to connect and 2 s to answer; `APP_POSTSERVICE_CONNECTTIMEOUT` and
+    `APP_POSTSERVICE_READTIMEOUT` (e.g. `500ms`, `3s`) change them.
+  - The call carries no token: community-service must reach post-service over the private network (see
+    post-service, "Internal endpoints"). Keep both services off the public internet.
+
 ## post-service
+
+### Internal endpoints
+- Internal endpoints (`/internal/`) rely on network isolation; post-service must never be exposed publicly and
+  gateway must never route `/internal/**`. These calls carry no user token and no service secret, so the network
+  boundary is the only control.
 
 ### S3
 - **Local:** `APP_S3_ENDPOINT=http://moto:5000` points post-service at Moto, a fake S3.

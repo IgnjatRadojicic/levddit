@@ -30,7 +30,7 @@ export interface PostResponse {
   updatedAt: Instant | null
   /** Up to 3, in upload order; empty for a post without images. */
   images: PostImage[]
-  /** Contract gap: the caller's own vote, null when none or logged out. Not sent yet, so absent. */
+  /** The caller's own vote, null when none or logged out. */
   myVote?: VoteValue | null
 }
 
@@ -45,8 +45,8 @@ export interface CommentResponse {
   createdAt: Instant
   /** Contract gap: comments are editable, so the "edited" marker needs this. Not sent yet. */
   updatedAt?: Instant | null
-  /** Contract gap: the caller's own vote, null when none or logged out. Not sent yet. */
-  myVote?: VoteValue | null
+  /** The caller's own vote, null when none or logged out. */
+  myVote: VoteValue | null
 }
 
 /** `GET /api/posts?communityId=&q=&page=&size=`: latest first. Without filters, the main page. */
@@ -62,6 +62,14 @@ export interface PostListParams extends PageParams {
 
 /** `GET /api/posts/top?period=`: the top 10 by score. WEEK: only posts created in the last 7 days. */
 export type TopPeriod = 'ALL' | 'WEEK'
+
+/** `GET /api/posts/following?sort=new|top`: newest first, or highest score first (all time). */
+export type FollowingSort = 'new' | 'top'
+
+/** `GET /api/posts/following?sort=&page=&size=`: posts from the caller's joined communities. */
+export interface FollowingPostParams extends PageParams {
+  sort?: FollowingSort
+}
 
 /** The JSON part of `POST /api/posts` (multipart: this plus up to 3 images). Members only. */
 export interface CreatePostRequest {

@@ -7,18 +7,24 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.levi9.reddit.community.dto.CommunityDTO;
+import com.levi9.reddit.community.dto.InternalJoinedCommunitiesDTO;
+import com.levi9.reddit.community.dto.PageDTO;
 import com.levi9.reddit.community.entity.Community;
 import com.levi9.reddit.community.entity.CommunityMember;
 import com.levi9.reddit.community.entity.CommunityMemberId;
 import com.levi9.reddit.community.exception.CommunityNotFoundException;
 import com.levi9.reddit.community.repository.CommunityMemberRepository;
 import com.levi9.reddit.community.repository.CommunityRepository;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -94,6 +100,30 @@ class CommunityMembershipServiceTest {
 
         verify(members).deleteById(memberId());
         assertThat(community.getMemberCount()).isZero();
+    }
+
+    @Test
+    void findMyCommunities_mapsNameAndCountAndKeepsPageMetadata() {
+        PageRequest pageable = PageRequest.of(1, 2);
+        given(members.findJoinedCommunities(USER_ID, pageable)).willReturn(
+                new PageImpl<>(List.of(community("frontend", 12), community("backend", 3)), pageable, 7));
+
+        PageDTO<CommunityDTO> result = service.findMyCommunities(USER_ID, 1, 2);
+
+        assertThat(result.content()).containsExactly(
+                new CommunityDTO("frontend", 12, true), new CommunityDTO("backend", 3, true));
+        assertThat(result.page()).isEqualTo(1);
+        assertThat(result.size()).isEqualTo(2);
+        assertThat(result.totalElements()).isEqualTo(7);
+        assertThat(result.totalPages()).isEqualTo(4);
+    }
+
+    @Test
+    void joinedCommunityIds_returnsTheRepositoryIds() {
+        given(members.findAllJoinedCommunityIds(USER_ID)).willReturn(List.of(7L, 9L));
+
+        assertThat(service.joinedCommunityIds(USER_ID))
+                .isEqualTo(new InternalJoinedCommunitiesDTO(List.of(7L, 9L)));
     }
 
     @Test

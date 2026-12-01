@@ -1,14 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CircleAlert, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { useCurrentUser } from '@/features/users/useCurrentUser'
 import { deactivateCommunity, updateCommunityDescription } from '@/shared/api/communities'
 import type { CommunityDetailResponse } from '@/shared/api/contracts/communities'
+import { getPublicUserProfileById } from '@/shared/api/profile'
+import { isApiError } from '@/shared/api/errors'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { routes } from '@/shared/config/routes'
 import { cn } from '@/shared/lib/cn'
 import { Button } from '@/shared/ui/Button'
+import { Modal } from '@/shared/ui/Modal'
+import { Notice } from '@/shared/ui/Notice'
 import { TextArea } from '@/shared/ui/TextArea'
 import { CommunityAvatar } from './CommunityAvatar'
 import { CommunityMembershipButton } from './JoinCommunityButton'
@@ -20,23 +24,26 @@ export interface CommunityHeaderProps {
   community: CommunityDetailResponse
   /** After a shut-down the page keeps this header but drops the actions. */
   shutDown?: boolean
-  onDeactivated?: () => void
+  onShutDown?: () => void
 }
 
 /**
  * The community's header, like the profile's: the name and description sit together, and an admin's
- * edit turns that description into a form in place (not a popup). The warning for a shut-down is a
- * modal over a blurred page: the action is deactivation, but it is worth pausing for.
+ * edit turns that description into a form in place (not a popup). The warning for a shut-down uses the
+ * shared confirmation modal: the action is permanent, but it is worth pausing for.
  */
-export function CommunityHeader({ community, shutDown = false, onDeactivated }: CommunityHeaderProps) {
+export function CommunityHeader({ community, shutDown = false, onShutDown }: CommunityHeaderProps) {
   const { user } = useCurrentUser()
   const client = useQueryClient()
+  const creator = useQuery({
+    queryKey: queryKeys.profile.publicById(community.creatorId),
+    queryFn: () => getPublicUserProfileById(community.creatorId),
+  })
   const isAdmin = user?.roles.includes('ADMIN') ?? false
   const [editing, setEditing] = useState(false)
   const [description, setDescription] = useState(community.description ?? '')
   const [message, setMessage] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const dialogRef = useRef<HTMLDivElement>(null)
 
   const save = useMutation({
     mutationFn: () => updateCommunityDescription(community.name, { description }),
@@ -50,24 +57,16 @@ export function CommunityHeader({ community, shutDown = false, onDeactivated }: 
   const deactivate = useMutation({
     mutationFn: () => deactivateCommunity(community.name),
     onSuccess: () => {
-      // Only listings change: the detail query would now 404, and the page keeps its own state.
-      void client.invalidateQueries({ queryKey: queryKeys.communities.list({}) })
+      // Every cached view of this community changes, including the feed. Inactive queries are marked
+      // stale here and refetch when their screen mounts again (e.g. Back to the homepage).
+      void client.invalidateQueries({ queryKey: queryKeys.communities.lists })
+      void client.invalidateQueries({ queryKey: queryKeys.posts.all })
+      void client.invalidateQueries({ queryKey: queryKeys.admin.posts })
       setConfirming(false)
-      onDeactivated?.()
+      onShutDown?.()
     },
-    onError: () => setMessage("Couldn't deactivate the community. Try again."),
+    onError: () => setMessage("Couldn't shut down the community. Try again."),
   })
-
-  // Move focus into the dialog and let Escape close it from anywhere, without autofocusing a button.
-  useEffect(() => {
-    if (!confirming) return
-    dialogRef.current?.focus()
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && !deactivate.isPending) setConfirming(false)
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [confirming, deactivate.isPending])
 
   function openEditor() {
     setDescription(community.description ?? '')
@@ -127,6 +126,14 @@ export function CommunityHeader({ community, shutDown = false, onDeactivated }: 
                 {community.memberCount} member{community.memberCount === 1 ? '' : 's'}
                 {shutDown && ' · Shut down'}
               </p>
+              <p className="mt-1 text-label text-muted">
+                Created by{' '}
+                {creator.isPending ? (
+                  <span role="status" aria-label="Loading creator" className="inline-block h-3 w-20 animate-pulse rounded-sm bg-surface align-middle" />
+                ) : creator.data ? (
+                  <Link to={routes.user(creator.data.username)} className="hover:underline">u/{creator.data.username}</Link>
+                ) : isApiError(creator.error) && creator.error.status === 404 ? '[deleted]' : 'Creator unavailable'}
+              </p>
             </>
           )}
         </div>
@@ -159,33 +166,22 @@ export function CommunityHeader({ community, shutDown = false, onDeactivated }: 
       </header>
 
       {confirming && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-[#141833]/45 p-4 backdrop-blur-sm">
-          <div
-            ref={dialogRef}
-            tabIndex={-1}
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="deactivate-title"
-            aria-describedby="deactivate-description"
-            className="w-full max-w-md rounded-lg border border-line-strong bg-bg p-card-pad shadow-[0_24px_60px_-20px_rgb(20_24_51/0.5)]"
-          >
-            <CircleAlert className="size-8 text-accent" aria-hidden="true" />
-            <h2 id="deactivate-title" className="mt-3 text-h3">Deactivate l/{community.name}?</h2>
-            <p id="deactivate-description" className="mt-2 text-small text-muted">
-              The community and its posts will be hidden from everyone. Nothing is deleted — an admin can
-              reactivate it later.
-            </p>
-            {message && <p role="alert" className="mt-2 text-small font-medium text-accent">{message}</p>}
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <Modal title={`Shut down l/${community.name}?`} onClose={() => setConfirming(false)} busy={deactivate.isPending}>
+          <div className="grid gap-5">
+            <div className="text-small text-muted">
+              The community will be hidden and its posts removed from every feed. This cannot be undone.
+            </div>
+            {message && <Notice tone="error">{message}</Notice>}
+            <div className="flex flex-wrap justify-end gap-3">
               <Button type="button" variant="secondary" onClick={() => setConfirming(false)} disabled={deactivate.isPending}>
                 Cancel
               </Button>
-              <Button type="button" onClick={() => deactivate.mutate()} disabled={deactivate.isPending}>
-                {deactivate.isPending ? 'Deactivating…' : 'Deactivate community'}
+              <Button type="button" variant="danger" onClick={() => deactivate.mutate()} disabled={deactivate.isPending}>
+                {deactivate.isPending ? 'Shutting down…' : 'Shut down community'}
               </Button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </>
   )

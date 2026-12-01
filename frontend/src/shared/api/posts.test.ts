@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from './errors'
-import { db, resetMockDb } from './mock/db'
+import { resetMockDb } from './mock/db'
 import { setMockLatency } from './mock/server'
 import {
   createComment,
@@ -8,9 +8,11 @@ import {
   getPost,
   getTopPosts,
   listComments,
+  listFollowingPosts,
   listPosts,
   removeComment,
   removePost,
+  unvoteComment,
   unvotePost,
   updatePost,
   voteComment,
@@ -52,6 +54,26 @@ describe('post reads (real API)', () => {
   it('sends the community, search and page it is given', async () => {
     await listPosts({ communityId: 3, q: 'tailwind', page: 1, size: 5 })
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts?communityId=3&q=tailwind&page=1&size=5')
+  })
+
+  it('asks for the top posts, defaulting to all time', async () => {
+    const top = [{ id: 7, title: 'React tips', score: 9 }]
+    fetchMock.mockImplementationOnce(async () =>
+      new Response(JSON.stringify(top), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    expect(await getTopPosts()).toEqual(top)
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts/top?period=ALL')
+  })
+
+  it('sends the WEEK period when asked for this week', async () => {
+    fetchMock.mockImplementationOnce(async () =>
+      new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    expect(await getTopPosts('WEEK')).toEqual([])
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts/top?period=WEEK')
+  })
+
+  it('asks for the following feed with its sort and page', async () => {
+    expect(await listFollowingPosts({ sort: 'top', page: 2, size: 10 })).toEqual(examplePage)
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts/following?sort=top&page=2&size=10')
   })
 
   it('asks for one post by id', async () => {
@@ -103,56 +125,66 @@ describe('post reads (real API)', () => {
     await listComments(42, { page: 1, size: 10 })
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts/42/comments?page=1&size=10')
   })
-})
 
-/** A post as the mock holds it, for the mocked writes below (reads are real requests now). */
-const stored = (id: number) => db.posts.find(p => p.id === id)!
+  it('creates a comment with JSON and the CSRF token', async () => {
+    vi.stubGlobal('document', { cookie: 'XSRF-TOKEN=gateway-token' })
+    await createComment(42, { content: 'Hello' })
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe('/api/posts/42/comments')
+    expect(init).toMatchObject({ method: 'POST', body: JSON.stringify({ content: 'Hello' }) })
+    expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('gateway-token')
+  })
 
-describe('top posts (mocked)', () => {
-  it('keeps the top 10, and WEEK only counts the last 7 days', async () => {
-    const all = await getTopPosts('ALL')
-    expect(all).toHaveLength(10)
-    expect(all[0]!.title).toBe('What we learned moving to Java 25')
-    const week = await getTopPosts('WEEK')
-    expect(week.some(p => p.title === 'What we learned moving to Java 25')).toBe(false)
+  it('removes a comment and accepts a 204', async () => {
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }))
+    await expect(removeComment(7)).resolves.toBeUndefined()
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/comments/7')
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'DELETE' })
+  })
+
+  it('casts and removes comment votes through the gateway with CSRF protection', async () => {
+    vi.stubGlobal('document', { cookie: 'XSRF-TOKEN=gateway-token' })
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }))
+    await expect(voteComment(7, -1)).resolves.toBeUndefined()
+    await expect(unvoteComment(7)).resolves.toBeUndefined()
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe('/api/comments/7/vote')
+    expect(init).toMatchObject({ method: 'PUT', body: JSON.stringify({ value: -1 }) })
+    expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('gateway-token')
+    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/comments/7/vote')
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({ method: 'DELETE' })
+    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get('X-XSRF-TOKEN')).toBe('gateway-token')
   })
 })
 
 describe('votes', () => {
-  it('sends nothing for a post vote while post-service has no vote endpoint', async () => {
-    const fetchMock = vi.fn<typeof fetch>()
+  const fetchMock = vi.fn<typeof fetch>()
+
+  beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
-    try {
-      await votePost(1, -1)
-      await unvotePost(1)
-      expect(fetchMock).not.toHaveBeenCalled()
-    } finally {
-      vi.unstubAllGlobals()
-    }
   })
 
-  it('refuses a vote on your own comment with 422', async () => {
-    const mine = await createComment(1, { content: 'Mine' })
-    expect(await statusOf(voteComment(mine.id, 1))).toBe(422)
-  })
-})
-
-describe('comments', () => {
-  it('keeps the post comment count in step', async () => {
-    const before = stored(1).commentCount
-    const comment = await createComment(1, { content: 'Hello' })
-    expect(stored(1).commentCount).toBe(before + 1)
-    await removeComment(comment.id)
-    expect(stored(1).commentCount).toBe(before)
+  afterEach(() => {
+    fetchMock.mockReset()
+    vi.unstubAllGlobals()
   })
 
-  it('needs membership in the post community', async () => {
-    expect(await statusOf(createComment(7, { content: 'devops is not joined' }))).toBe(403)
+  it.each([1, -1] as const)('puts a %i vote on the post, with the CSRF header', async value => {
+    vi.stubGlobal('document', { cookie: 'XSRF-TOKEN=gateway-token' })
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }))
+    await expect(votePost(42, value)).resolves.toBeUndefined()
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe('/api/posts/42/vote')
+    expect(init).toMatchObject({ method: 'PUT', body: JSON.stringify({ value }) })
+    expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('gateway-token')
   })
-})
 
-it('hands back copies, so editing a response never edits the mock data', async () => {
-  const [post] = await getTopPosts('ALL')
-  post!.title = 'changed on the client'
-  expect(stored(post!.id).title).not.toBe('changed on the client')
+  it('takes a vote back with a bodyless DELETE and accepts the 204', async () => {
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }))
+    await expect(unvotePost(42)).resolves.toBeUndefined()
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/posts/42/vote')
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'DELETE' })
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBeUndefined()
+  })
+
 })

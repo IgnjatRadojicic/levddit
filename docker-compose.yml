@@ -38,6 +38,7 @@ services:
       <<: *db-env
       SPRING_PROFILES_ACTIVE: dev   # local datasource and JWT fallbacks: application-dev.yml
       AUTH_JWKS_URI: http://auth-service:8081/oauth2/jwks   # where the public key comes from
+      POST_SERVICE_URL: http://post-service:8083   # /internal post removal on community shutdown
     depends_on:
       postgres:
         condition: service_healthy

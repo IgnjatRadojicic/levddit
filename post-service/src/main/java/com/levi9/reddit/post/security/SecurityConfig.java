@@ -10,7 +10,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Reading posts and comments is public. Everything else needs a caller.
+ * Reading posts, comments and karma is public. Everything else needs a caller.
  *
  * <p>Callers are identified by auth-service's access tokens, locally and in production alike.
  */
@@ -23,7 +23,13 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable) // no cookies: the token travels in a header
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Service-to-service calls rely on network isolation: post-service is never published and
+                        // the gateway has no /internal/** route. No user token is needed or checked here.
+                        .requestMatchers("/internal/**").permitAll()
+                        // A caller's own feed: it needs the token, unlike the public post reads below.
+                        .requestMatchers(HttpMethod.GET, "/api/posts/following").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/posts", "/api/posts/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/karma/**").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
                         .anyRequest().authenticated())

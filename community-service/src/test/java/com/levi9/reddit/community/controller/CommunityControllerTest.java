@@ -30,6 +30,7 @@ import com.levi9.reddit.community.exception.CommunityNotFoundException;
 import com.levi9.reddit.community.exception.ConflictException;
 import com.levi9.reddit.community.exception.ErrorType;
 import com.levi9.reddit.community.exception.GlobalExceptionHandler;
+import com.levi9.reddit.community.exception.PostServiceUnavailableException;
 import com.levi9.reddit.community.config.SecurityConfig;
 import com.levi9.reddit.community.service.CommunityMembershipService;
 import com.levi9.reddit.community.service.CommunityService;
@@ -67,14 +68,15 @@ class CommunityControllerTest {
 
     @Test
     void findCommunities_returnsOnlyNameAndMemberCountPerItem() throws Exception {
-        given(communityService.findCommunities(CommunitySort.NEW, null, 0, 20)).willReturn(
-                new PageDTO<>(List.of(new CommunityDTO("backend", 7)), 0, 20, 1, 1));
+        given(communityService.findCommunities(CommunitySort.NEW, null, 0, 20, null)).willReturn(
+                new PageDTO<>(List.of(new CommunityDTO("backend", 7, false)), 0, 20, 1, 1));
 
         mockMvc.perform(get("/api/communities"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.content[0].name").value("backend"))
                 .andExpect(jsonPath("$.content[0].memberCount").value(7))
+                .andExpect(jsonPath("$.content[0].joined").value(false))
                 .andExpect(jsonPath("$.content[0].id").doesNotExist())
                 .andExpect(jsonPath("$.content[0].description").doesNotExist())
                 .andExpect(jsonPath("$.page").value(0))
@@ -85,7 +87,7 @@ class CommunityControllerTest {
 
     @Test
     void findCommunities_passesPaging() throws Exception {
-        given(communityService.findCommunities(CommunitySort.NEW, null, 2, 10)).willReturn(
+        given(communityService.findCommunities(CommunitySort.NEW, null, 2, 10, null)).willReturn(
                 new PageDTO<>(List.of(), 2, 10, 0, 0));
 
         mockMvc.perform(get("/api/communities").param("page", "2").param("size", "10"))
@@ -95,26 +97,57 @@ class CommunityControllerTest {
     }
 
     @Test
+    void myCommunities_usesJwtSubjectAndReturnsOnlyNameAndMemberCount() throws Exception {
+        given(membershipService.findMyCommunities(42L, 1, 10)).willReturn(
+                new PageDTO<>(List.of(new CommunityDTO("backend", 7, false)), 1, 10, 11, 2));
+
+        mockMvc.perform(get("/api/communities/members/me")
+                        .param("page", "1").param("size", "10")
+                        .with(jwt().jwt(j -> j.subject("42"))))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.content[0].name").value("backend"))
+                .andExpect(jsonPath("$.content[0].memberCount").value(7))
+                .andExpect(jsonPath("$.content[0].id").doesNotExist())
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(10))
+                .andExpect(jsonPath("$.totalElements").value(11))
+                .andExpect(jsonPath("$.totalPages").value(2));
+
+        verify(membershipService).findMyCommunities(42L, 1, 10);
+    }
+
+    @Test
+    void myCommunities_withTooLargePageSize_returnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/communities/members/me")
+                        .param("size", "1000")
+                        .with(jwt().jwt(j -> j.subject("42"))))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(membershipService);
+    }
+
+    @Test
     void findCommunities_passesNameAndSort() throws Exception {
-        given(communityService.findCommunities(CommunitySort.TOP, "back", 0, 20))
+        given(communityService.findCommunities(CommunitySort.TOP, "back", 0, 20, null))
                 .willReturn(new PageDTO<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/api/communities").param("sort", "top").param("name", "back"))
                 .andExpect(status().isOk());
 
-        verify(communityService).findCommunities(CommunitySort.TOP, "back", 0, 20);
+        verify(communityService).findCommunities(CommunitySort.TOP, "back", 0, 20, null);
     }
 
     @Test
     void findCommunities_sortIsCaseInsensitive() throws Exception {
         // TOP is not the default, so this proves the value was actually parsed.
-        given(communityService.findCommunities(CommunitySort.TOP, null, 0, 20))
+        given(communityService.findCommunities(CommunitySort.TOP, null, 0, 20, null))
                 .willReturn(new PageDTO<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/api/communities").param("sort", "TOP"))
                 .andExpect(status().isOk());
 
-        verify(communityService).findCommunities(CommunitySort.TOP, null, 0, 20);
+        verify(communityService).findCommunities(CommunitySort.TOP, null, 0, 20, null);
     }
 
     @Test
@@ -203,23 +236,24 @@ class CommunityControllerTest {
 
     @Test
     void getCommunity_returnsEveryDetail() throws Exception {
-        given(communityService.getCommunity("backend")).willReturn(new CommunityDetailDTO(
-                1L, "backend", "Backend discussion", 7, CREATED));
+        given(communityService.getCommunity("backend", null)).willReturn(new CommunityDetailDTO(
+                1L, "backend", "Backend discussion", 42L, 7, CREATED, false));
 
         mockMvc.perform(get("/api/communities/{name}", "backend"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.name").value("backend"))
                 .andExpect(jsonPath("$.description").value("Backend discussion"))
-                .andExpect(jsonPath("$.creatorId").doesNotExist())
+                .andExpect(jsonPath("$.creatorId").value(42))
                 .andExpect(jsonPath("$.memberCount").value(7))
                 .andExpect(jsonPath("$.createdAt").exists())
+                .andExpect(jsonPath("$.joined").value(false))
                 .andExpect(jsonPath("$.posts").doesNotExist());
     }
 
     @Test
     void getCommunity_missing_returnsProblemDetail() throws Exception {
-        given(communityService.getCommunity("missing")).willThrow(new CommunityNotFoundException("missing"));
+        given(communityService.getCommunity("missing", null)).willThrow(new CommunityNotFoundException("missing"));
 
         mockMvc.perform(get("/api/communities/{name}", "missing"))
                 .andExpect(status().isNotFound())
@@ -273,7 +307,7 @@ class CommunityControllerTest {
     @Test
     void create_returnsCreatedCommunity() throws Exception {
         given(communityService.create("backend", "Backend discussion", 1L))
-                .willReturn(new CommunityDetailDTO(1L, "backend", "Backend discussion", 0, CREATED));
+                .willReturn(new CommunityDetailDTO(1L, "backend", "Backend discussion", 1L, 0, CREATED, false));
 
         mockMvc.perform(post("/api/communities")
                         .with(admin())
@@ -388,16 +422,17 @@ class CommunityControllerTest {
     }
 
     @Test
-    void deactivate_shutsDownCommunity() throws Exception {
+    void deactivate_shutsDownCommunityAndPassesTheAdminId() throws Exception {
         mockMvc.perform(delete("/api/communities/{name}", "backend").with(admin()))
                 .andExpect(status().isNoContent());
 
-        verify(communityService).deactivate("backend");
+        verify(communityService).deactivate("backend", 1L);
     }
 
     @Test
     void deactivate_missingCommunity_returnsProblemDetail() throws Exception {
-        willThrow(new CommunityNotFoundException("missing")).given(communityService).deactivate(eq("missing"));
+        willThrow(new CommunityNotFoundException("missing"))
+                .given(communityService).deactivate(eq("missing"), anyLong());
 
         mockMvc.perform(delete("/api/communities/{name}", "missing").with(admin()))
                 .andExpect(status().isNotFound())
@@ -405,10 +440,12 @@ class CommunityControllerTest {
     }
 
     @Test
-    void reactivate_undoesShutdown() throws Exception {
-        mockMvc.perform(post("/api/communities/{name}/reactivate", "backend").with(admin()))
-                .andExpect(status().isNoContent());
+    void deactivate_postServiceDown_returnsServiceUnavailable() throws Exception {
+        willThrow(new PostServiceUnavailableException(new RuntimeException("down")))
+                .given(communityService).deactivate(eq("backend"), anyLong());
 
-        verify(communityService).reactivate("backend");
+        mockMvc.perform(delete("/api/communities/{name}", "backend").with(admin()))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.errorType").value("POST_SERVICE_UNAVAILABLE"));
     }
 }

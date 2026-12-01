@@ -14,6 +14,11 @@ final class PostMapper {
     private PostMapper() {}
 
     static PostDTO toResponse(Post post) {
+        return toResponse(post, null);
+    }
+
+    /** {@code myVote} is the caller's vote on this post, or null for a logged-out caller / no vote. */
+    static PostDTO toResponse(Post post, Short myVote) {
         return new PostDTO(
                 post.getId(),
                 post.getTitle(),
@@ -28,7 +33,8 @@ final class PostMapper {
                 post.getUpdatedAt(),
                 post.getImages().stream()
                         .map(image -> new PostImageDTO(image.getId(), imageUrl(post.getId(), image.getId())))
-                        .toList());
+                        .toList(),
+                myVote);
     }
 
     static String imageUrl(Long postId, Long imageId) {

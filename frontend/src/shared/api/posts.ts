@@ -1,8 +1,9 @@
-import type { PageParams, PageResponse, VoteValue } from './contracts/common'
+import type { PageParams, PageResponse, VoteRequest, VoteValue } from './contracts/common'
 import type {
   CommentRequest,
   CommentResponse,
   CreatePostRequest,
+  FollowingPostParams,
   PostListParams,
   PostResponse,
   TopPeriod,
@@ -10,26 +11,17 @@ import type {
 } from './contracts/posts'
 import { ApiError } from './errors'
 import { http } from './http'
-import { db, voteKey, type CommentRow, type PostRow, type UserRow } from './mock/db'
-import { invalid, notBlank, optionalUser, requireUser } from './mock/guards'
-import { handle, newestFirst } from './mock/server'
+import { db, voteKey, type CommentRow, type UserRow } from './mock/db'
+import { notBlank, optionalUser, requireUser } from './mock/guards'
+import { handle } from './mock/server'
 
 /*
-  post-service, /api/posts/** and /api/comments/**. The reads (`listPosts`, `getPost`, `listComments`), creating,
-  editing and removing a post are real requests. Post votes have no endpoint yet, so `votePost` and `unvotePost` send nothing.
-  Everything else is still mocked: it
-  answers from the in-memory data with the service's rules (docs/data-model.md, the endpoints doc).
-  Replace each body with a request when the backend is up; the signatures stay.
+  post-service, /api/posts/** and /api/comments/**. Post and comment reads, creating and removing comments,
+  creating, editing and removing posts, and votes on both are real requests. Editing a comment is still mocked.
 */
 
 // The mocked comments' length limit, as post-service's PostLimits.CONTENT_MAX.
 const CONTENT_MAX = 40_000
-
-function livePost(id: number): PostRow {
-  const post = db.posts.find(p => p.id === id && !p.removedAt)
-  if (!post) throw new ApiError({ status: 404, title: 'Not Found', detail: `Post not found: ${id}` })
-  return post
-}
 
 function liveComment(id: number): CommentRow {
   const comment = db.comments.find(c => c.id === id && !c.removedAt)
@@ -37,53 +29,8 @@ function liveComment(id: number): CommentRow {
   return comment
 }
 
-/** Posting and commenting need membership in the community (post-service asks community-service). */
-function requireMember(user: UserRow, communityId: number): void {
-  const community = db.communities.find(c => c.id === communityId && c.isActive)
-  if (!community) throw new ApiError({ status: 404, title: 'Not Found', detail: `Community not found: ${communityId}` })
-  if (!db.members.some(m => m.communityId === communityId && m.userId === user.id)) {
-    throw new ApiError({ status: 403, title: 'Forbidden', detail: 'Join the community first' })
-  }
-}
-
 function requireAuthor(user: UserRow, authorId: number): void {
   if (user.id !== authorId) throw new ApiError({ status: 403, title: 'Forbidden', detail: 'Only the author can do this' })
-}
-
-function requireAuthorOrAdmin(user: UserRow, authorId: number): void {
-  if (user.id !== authorId && user.role !== 'ADMIN') throw new ApiError({ status: 403, title: 'Forbidden', detail: 'Only the author or an admin can do this' })
-}
-
-function checkVote(value: VoteValue): void {
-  if (value !== 1 && value !== -1) throw invalid('value', 'must be 1 or -1')
-}
-
-/** Casts or changes a vote and moves the cached score by new minus old, like the service. */
-function castVote(votes: Map<string, VoteValue>, target: { id: number; score: number }, userId: number, value: VoteValue | null): void {
-  const key = voteKey(target.id, userId)
-  const old = votes.get(key) ?? 0
-  if (value === null) votes.delete(key)
-  else votes.set(key, value)
-  target.score += (value ?? 0) - old
-}
-
-function toPost(p: PostRow): PostResponse {
-  const me = optionalUser()
-  return {
-    id: p.id,
-    title: p.title,
-    content: p.content,
-    authorId: p.authorId,
-    authorUsername: p.authorUsername,
-    communityId: p.communityId,
-    communityName: db.communities.find(c => c.id === p.communityId)?.name ?? null,
-    score: p.score,
-    commentCount: p.commentCount,
-    createdAt: p.createdAt,
-    updatedAt: p.updatedAt,
-    images: p.imageUrls.map((url, index) => ({ id: index + 1, url })),
-    myVote: me ? (db.postVotes.get(voteKey(p.id, me.id)) ?? null) : null,
-  }
 }
 
 function toComment(c: CommentRow): CommentResponse {
@@ -112,14 +59,12 @@ export function listPosts({ communityId, q, authorId, authorUsername, page, size
 
 /** `GET /api/posts/top?period=ALL|WEEK`: the 10 highest scores; WEEK only counts posts created in the last 7 days. */
 export function getTopPosts(period: TopPeriod = 'ALL'): Promise<PostResponse[]> {
-  return handle(() => {
-    const since = new Date(Date.now() - 7 * 24 * 3_600_000).toISOString()
-    return db.posts
-      .filter(p => !p.removedAt && (period === 'ALL' || p.createdAt >= since))
-      .sort((a, b) => b.score - a.score || newestFirst(a, b))
-      .slice(0, 10)
-      .map(toPost)
-  })
+  return http<PostResponse[]>('/api/posts/top', { query: { period } })
+}
+
+/** `GET /api/posts/following?sort=&page=&size=`: the caller's joined communities, newest or highest score first. Requires a session. */
+export function listFollowingPosts(params: FollowingPostParams = {}): Promise<PageResponse<PostResponse>> {
+  return http<PageResponse<PostResponse>>('/api/posts/following', { query: { ...params } })
 }
 
 /** `GET /api/posts/{id}`: 404 if it does not exist or was removed. */
@@ -157,16 +102,16 @@ export function removePost(id: number): Promise<void> {
 }
 
 /**
- * `PUT /api/posts/{id}/vote`: cast or change your vote; 422 on your own post. post-service has the vote
- * tables but no endpoint yet, so this sends nothing and a vote lasts until the page reloads.
+ * `PUT /api/posts/{id}/vote`: cast or change your vote; 422 on your own post, 404 if the post is gone.
+ * 204 on success, with no body.
  */
-export function votePost(_id: number, _value: VoteValue): Promise<void> {
-  return Promise.resolve()
+export function votePost(id: number, value: VoteValue): Promise<void> {
+  return http<void>(`/api/posts/${id}/vote`, { method: 'PUT', body: { value } satisfies VoteRequest })
 }
 
-/** `DELETE /api/posts/{id}/vote`: take your vote back. No endpoint yet, see `votePost`. */
-export function unvotePost(_id: number): Promise<void> {
-  return Promise.resolve()
+/** `DELETE /api/posts/{id}/vote`: take your vote back. 204, also when there was no vote. */
+export function unvotePost(id: number): Promise<void> {
+  return http<void>(`/api/posts/${id}/vote`, { method: 'DELETE' })
 }
 
 // ---------------------------------------------------------------- comments
@@ -178,28 +123,7 @@ export function listComments(postId: number, { page, size }: PageParams = {}): P
 
 /** `POST /api/posts/{id}/comments`: members of the post's community only; 201 with the comment. */
 export function createComment(postId: number, request: CommentRequest): Promise<CommentResponse> {
-  return handle(() => {
-    const me = requireUser()
-    const content = notBlank('content', request.content, CONTENT_MAX)
-    const post = livePost(postId)
-    requireMember(me, post.communityId)
-    const at = now()
-    const row: CommentRow = {
-      id: db.nextId.comment++,
-      postId,
-      authorId: me.id,
-      authorUsername: me.username,
-      content,
-      score: 0,
-      createdAt: at,
-      updatedAt: at,
-      removedAt: null,
-      removedBy: null,
-    }
-    db.comments.push(row)
-    post.commentCount += 1
-    return toComment(row)
-  })
+  return http<CommentResponse>(`/api/posts/${postId}/comments`, { method: 'POST', body: request })
 }
 
 /** `PATCH /api/comments/{id}`: the author only. 404 if removed. */
@@ -216,32 +140,15 @@ export function updateComment(id: number, request: CommentRequest): Promise<Comm
 
 /** `DELETE /api/comments/{id}`: the author or an admin. Soft, and the post's comment count drops. */
 export function removeComment(id: number): Promise<void> {
-  return handle(() => {
-    const me = requireUser()
-    const comment = liveComment(id)
-    requireAuthorOrAdmin(me, comment.authorId)
-    comment.removedAt = now()
-    comment.removedBy = me.id
-    const post = db.posts.find(p => p.id === comment.postId)
-    if (post) post.commentCount -= 1
-  })
+  return http<void>(`/api/comments/${id}`, { method: 'DELETE' })
 }
 
 /** `PUT /api/comments/{id}/vote`: 422 on your own comment. */
 export function voteComment(id: number, value: VoteValue): Promise<void> {
-  return handle(() => {
-    const me = requireUser()
-    checkVote(value)
-    const comment = liveComment(id)
-    if (comment.authorId === me.id) throw new ApiError({ status: 422, title: 'Unprocessable Entity', detail: 'You cannot vote on your own comment' })
-    castVote(db.commentVotes, comment, me.id, value)
-  })
+  return http<void>(`/api/comments/${id}/vote`, { method: 'PUT', body: { value } })
 }
 
 /** `DELETE /api/comments/{id}/vote`: take your vote back. */
 export function unvoteComment(id: number): Promise<void> {
-  return handle(() => {
-    const me = requireUser()
-    castVote(db.commentVotes, liveComment(id), me.id, null)
-  })
+  return http<void>(`/api/comments/${id}/vote`, { method: 'DELETE' })
 }
