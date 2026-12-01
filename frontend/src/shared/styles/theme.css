@@ -99,7 +99,12 @@
 @theme {
   /* the offices album: the running clock under the current tab */
   --animate-album-run: album-run 3s linear forwards;
+  --animate-notification-in: notification-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
   @keyframes album-run { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes notification-in {
+    from { opacity: 0; transform: translateY(-0.5rem) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
 }
 
 /* Nav states (Nav.tsx). sheet: the phone menu is open. sheet-expanded: an accordion item inside it is open.

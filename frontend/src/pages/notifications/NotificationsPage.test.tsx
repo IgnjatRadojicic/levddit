@@ -47,7 +47,10 @@ describe('NotificationsPage', () => {
 
     clickButton('Send test notification')
     expect(container.textContent).toContain('3 unread')
-    expect(container.querySelector('[role="status"]')?.textContent).toContain('New comment on your post')
+    const popup = container.querySelector('[role="status"]')
+    expect(popup?.textContent).toContain('New comment on your post')
+    expect(popup?.className).toContain('top-[calc(var(--app-bar)+1rem)]')
+    expect(popup?.className).toContain('animate-notification-in')
 
     clickButton('Mark all as read')
     expect(container.textContent).toContain('You’re all caught up.')
