@@ -18,18 +18,13 @@ locals {
   # The backend services: the list every per-service resource loops over. Names match the module folders and
   # docker-compose service names; ports match each Dockerfile's EXPOSE. The gateway is the only one behind the ALB
   # and the only one without a Service Connect name; ecs.tf gives it its own service resource.
-  # deploy = false adds a service in two steps: its ECR repository and task role exist first, so the image workflow
-  # can push the first image; anything that needs that image (task definition, ECS service, schedules) waits until
-  # deploy is true. A task definition can't be planned against an empty repository.
   services = {
-    gateway              = { port = 8080, deploy = true }
-    auth-service         = { port = 8081, deploy = true }
-    community-service    = { port = 8082, deploy = true }
-    post-service         = { port = 8083, deploy = true }
-    notification-service = { port = 8084, deploy = false }
+    gateway              = { port = 8080 }
+    auth-service         = { port = 8081 }
+    community-service    = { port = 8082 }
+    post-service         = { port = 8083 }
+    notification-service = { port = 8084 }
   }
-  # The services that run on ECS: everything with an image to run.
-  deployed_services = { for service, settings in local.services : service => settings if settings.deploy }
   # Paths CloudFront sends to the ALB; everything else is served from the frontend bucket. /api* also
   # covers /api-docs. Swagger paths (/swagger-ui, /v3/api-docs) are deliberately absent: nginx.conf and
   # vite.config.ts proxy them for local development only, and Swagger is not exposed in production.

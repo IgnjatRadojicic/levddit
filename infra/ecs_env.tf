@@ -69,9 +69,18 @@ locals {
       # Comment, removal and upvote-milestone events for notification-service (notifications.tf).
       NOTIFICATION_QUEUE_NAME = aws_sqs_queue.notifications.name
     })
-    notification-service = merge(local.common_env, {
-      AUTH_JWKS_URI = local.jwks_uri
-    })
+    notification-service = merge(
+      local.common_env,
+      {
+        AUTH_JWKS_URI = local.jwks_uri
+        # The queue it consumes, and where it looks up a user's email and username (/internal, no token).
+        NOTIFICATION_QUEUE_NAME = aws_sqs_queue.notifications.name
+        AUTH_SERVICE_URL        = "http://auth-service:8081"
+        AWS_REGION              = var.aws_region
+      },
+      # The SES sender; absent when no sender is configured (notifications.tf creates no identities then).
+      var.notification_sender_email == null ? {} : { NOTIFICATION_SENDER_EMAIL = var.notification_sender_email },
+    )
   }
 
   # These two are still injected by ECS at task start, so the execution role reads them. The DB credentials are

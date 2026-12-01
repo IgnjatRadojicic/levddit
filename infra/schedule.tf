@@ -93,7 +93,7 @@ resource "aws_scheduler_schedule" "rds" {
 # Start sets the task count to office_hours.ecs_tasks, stop sets it to 0. ECS then starts or stops the tasks itself.
 locals {
   ecs_schedules = merge([
-    for service in keys(local.deployed_services) : {
+    for service in keys(local.services) : {
       "${service}-start" = { service = service, cron = var.office_hours.ecs_start, count = var.office_hours.ecs_tasks }
       "${service}-stop"  = { service = service, cron = var.office_hours.ecs_stop, count = 0 }
     }
