@@ -1,9 +1,11 @@
-import { Menu } from 'lucide-react'
+import { Bell, Menu } from 'lucide-react'
+import { Link } from 'react-router'
 import type { MeResponse } from '@/shared/api/contracts/auth'
 import { routes } from '@/shared/config/routes'
 import { Brand } from '@/shared/ui/Brand'
 import { Button } from '@/shared/ui/Button'
 import { cn } from '@/shared/lib/cn'
+import { useNotifications } from '@/features/notifications/NotificationContext'
 import { AccountMenu } from './AccountMenu'
 import { SearchCombobox } from './SearchCombobox'
 
@@ -20,6 +22,8 @@ export interface TopBarProps {
 
 /** The forum's fixed top bar: the menu (small screens), the brand, the search and the account. */
 export function TopBar({ user, drawerOpen, drawerId, onOpenDrawer, sidebar }: TopBarProps) {
+  const { unreadCount } = useNotifications()
+
   return (
     <header className="fixed inset-x-0 top-0 z-40 h-app-bar border-b border-line bg-bg">
       {/* From 1024px the brand and the account sit at the edges, and the search is centred over the page column
@@ -51,6 +55,20 @@ export function TopBar({ user, drawerOpen, drawerId, onOpenDrawer, sidebar }: To
           <SearchCombobox className="w-full max-w-[560px]" />
         </div>
         <div className="ml-auto flex flex-none items-center gap-2 lg:absolute lg:top-1/2 lg:right-4 lg:-translate-y-1/2">
+          {user && (
+            <Link
+              to={routes.notifications}
+              aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+              className="relative grid size-10 place-items-center rounded-btn text-ink hover:bg-surface"
+            >
+              <Bell className="size-5" aria-hidden="true" />
+              {unreadCount > 0 && (
+                <span aria-hidden="true" className="absolute top-0 right-0 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] leading-4 font-bold text-danger-ink">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </Link>
+          )}
           {!user && (
             <>
               {/* a plain link on purpose: the login is a chain of redirects through the gateway, a full page load */}

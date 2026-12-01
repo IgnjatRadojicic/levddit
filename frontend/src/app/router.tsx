@@ -11,6 +11,8 @@ import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { ProfilePage } from '@/pages/profile/ProfilePage'
 import { ChangePasswordPage } from '@/pages/profile/ChangePasswordPage'
 import { DeleteAccountPage } from '@/pages/profile/DeleteAccountPage'
+import { NotificationPreferencesPage } from '@/pages/profile/NotificationPreferencesPage'
+import { NotificationsPage } from '@/pages/notifications/NotificationsPage'
 import { PublicProfilePage } from '@/pages/profile/PublicProfilePage'
 import { AuthLayout } from '@/pages/auth/AuthLayout'
 import { SignInPage } from '@/pages/auth/SignInPage'
@@ -43,8 +45,10 @@ export const router = createBrowserRouter([
             ],
           },
           { path: routes.profile, element: <ProfilePage /> },
+          { path: routes.notificationPreferences, element: <NotificationPreferencesPage /> },
           { path: routes.changePassword, element: <ChangePasswordPage /> },
           { path: routes.deleteAccount, element: <DeleteAccountPage /> },
+          { path: routes.notifications, element: <NotificationsPage /> },
           { path: USER_PATTERN, element: <PublicProfilePage /> },
           { path: routes.communities, element: <DiscoverPage /> },
           { path: COMMUNITY_PATTERN, element: <CommunityPage /> },

@@ -8,6 +8,7 @@ export function ProfileNavigation() {
     <nav aria-label="Profile sections" className="flex flex-wrap gap-1">
       {([
         [routes.profile, 'Overview'],
+        [routes.notificationPreferences, 'Notifications'],
         [routes.changePassword, 'Change password'],
         [routes.deleteAccount, 'Delete account'],
       ] as const).map(([to, label]) => (
