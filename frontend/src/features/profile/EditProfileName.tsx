@@ -8,6 +8,7 @@ import { queryKeys } from '@/shared/api/queryKeys'
 import { cn } from '@/shared/lib/cn'
 import { Button } from '@/shared/ui/Button'
 import { TextField } from '@/shared/ui/TextField'
+import { KarmaStat } from './KarmaStat'
 import { checkName } from './validateName'
 
 export interface EditProfileNameProps {
@@ -128,7 +129,7 @@ export function EditProfileName({ username, firstName, lastName }: EditProfileNa
         ) : (
           <>
             <h1 id="profile-title" className="text-h3">{displayName}</h1>
-            <p className="mt-1 text-small text-muted">u/{username}</p>
+            <p className="mt-1 text-small text-muted">u/{username}<KarmaStat username={username} /></p>
           </>
         )}
       </div>

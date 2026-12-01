@@ -105,6 +105,28 @@ class UserApiResourceServerTests {
     }
 
     @Test
+    void publicProfileByIdIsAnonymousAndExcludesPrivateDataAndDeletedUsers() throws Exception {
+        mvc.perform(get("/api/users/public/id/{id}", marko.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("marko"))
+                .andExpect(jsonPath("$.firstName").doesNotExist())
+                .andExpect(jsonPath("$.lastName").doesNotExist())
+                .andExpect(jsonPath("$.createdAt").doesNotExist())
+                .andExpect(jsonPath("$.email").doesNotExist())
+                .andExpect(jsonPath("$.role").doesNotExist())
+                .andExpect(jsonPath("$.banReason").doesNotExist());
+        mvc.perform(get("/api/users/public/id/{id}", 999999)).andExpect(status().isNotFound());
+        marko.ban(marko.getId(), "Spam", Instant.now());
+        users.saveAndFlush(marko);
+        mvc.perform(get("/api/users/public/id/{id}", marko.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("marko"));
+        marko.delete();
+        users.saveAndFlush(marko);
+        mvc.perform(get("/api/users/public/id/{id}", marko.getId())).andExpect(status().isNotFound());
+    }
+
+    @Test
     void aTokenSignedByAnyOtherKeyIs401() throws Exception {
         RSAKey otherKey = new RSAKeyGenerator(2048).keyID("not-ours").generate();
         JwtEncoder forger = new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(otherKey)));

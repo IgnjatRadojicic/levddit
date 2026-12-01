@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { PostFeed } from '@/features/posts/PostFeed'
+import { KarmaStat } from '@/features/profile/KarmaStat'
 import { UserAvatar } from '@/features/users/UserAvatar'
 import { isApiError } from '@/shared/api/errors'
 import { getPublicUserProfile } from '@/shared/api/profile'
@@ -43,7 +44,11 @@ export function PublicProfilePage() {
           <UserAvatar username={data.username} className="size-14 text-lead" />
           <div className="min-w-0">
             <h1 className="text-h3 break-words">{data.firstName} {data.lastName}</h1>
-            <p className="mt-1 break-words text-small text-muted">u/{data.username}</p>
+            <p className="mt-1 break-words text-small text-muted">
+              u/{data.username}
+              {/* The address's username, not data's, so karma loads alongside the profile instead of after it. */}
+              <KarmaStat username={username} />
+            </p>
           </div>
         </header>
       )}

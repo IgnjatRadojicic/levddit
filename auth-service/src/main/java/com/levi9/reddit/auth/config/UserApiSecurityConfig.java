@@ -38,6 +38,7 @@ public class UserApiSecurityConfig {
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(rolesAsAuthorities())))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/users/public/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/users/public/id/*").permitAll()
                         // The team's prefix for admin routes: any endpoint under it is admin-only by its path alone.
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated());

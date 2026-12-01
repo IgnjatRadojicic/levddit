@@ -30,7 +30,7 @@ export interface PostResponse {
   updatedAt: Instant | null
   /** Up to 3, in upload order; empty for a post without images. */
   images: PostImage[]
-  /** Contract gap: the caller's own vote, null when none or logged out. Not sent yet, so absent. */
+  /** The caller's own vote, null when none or logged out. */
   myVote?: VoteValue | null
 }
 

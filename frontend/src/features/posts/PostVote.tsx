@@ -1,9 +1,11 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { ArrowBigDown, ArrowBigUp } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useCurrentUser } from '@/features/users/useCurrentUser'
 import type { VoteValue } from '@/shared/api/contracts/common'
 import type { PostResponse } from '@/shared/api/contracts/posts'
 import { unvotePost, votePost } from '@/shared/api/posts'
+import { queryKeys } from '@/shared/api/queryKeys'
 import { routes } from '@/shared/config/routes'
 import { cn } from '@/shared/lib/cn'
 import { nextVote, scoreWith } from './vote'
@@ -20,6 +22,7 @@ const arrow = 'grid size-8 place-items-center rounded-full transition-colors'
  */
 export function PostVote({ post }: PostVoteProps) {
   const { user } = useCurrentUser()
+  const client = useQueryClient()
   const serverVote = post.myVote ?? null
   const [vote, setVote] = useState<VoteValue | null>(serverVote)
   const [failed, setFailed] = useState(false)
@@ -31,6 +34,11 @@ export function PostVote({ post }: PostVoteProps) {
   const accepted = useRef(serverVote)
   const clicks = useRef(0)
 
+  // Refetch the post and every feed: myVote and score have to agree, and scoreWith uses the server's score.
+  function refresh() {
+    void client.invalidateQueries({ queryKey: queryKeys.posts.all })
+  }
+
   function click(clicked: VoteValue) {
     const after = nextVote(vote, clicked)
     const n = ++clicks.current
@@ -41,12 +49,17 @@ export function PostVote({ post }: PostVoteProps) {
       .then(
         () => {
           accepted.current = after
+          // A newer click is still on its way: wait for it, so no GET brings back an in-between vote.
+          if (n !== clicks.current) return
+          refresh()
         },
         () => {
           // A newer click is already on its way and will settle the arrows itself.
           if (n !== clicks.current) return
           setVote(accepted.current)
           setFailed(true)
+          // An earlier click may have been accepted: bring the cache in line with where the arrows went back to.
+          refresh()
         },
       )
   }

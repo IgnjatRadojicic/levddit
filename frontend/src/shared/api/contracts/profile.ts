@@ -10,3 +10,11 @@ export interface ProfileOverviewResponse {
   firstName: string
   lastName: string
 }
+
+/** `GET /api/karma/{username}`: summed scores of the user's posts and comments that are not removed. */
+export interface KarmaResponse {
+  username: string
+  postKarma: number
+  commentKarma: number
+  karma: number
+}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
+import { PostCard } from '@/features/posts/PostCard'
 import { adminApi, type ModerationPost } from '@/shared/api/admin'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { routes } from '@/shared/config/routes'
@@ -36,15 +37,13 @@ export function AdminPostsPage() {
     </form>
     {posts.isPending ? <Notice tone="info">Loading posts…</Notice> : posts.isError ? <Notice tone="error">{adminError(posts.error)} <button type="button" className="cursor-pointer underline" onClick={() => void posts.refetch()}>Try again</button></Notice> : <>
       {!posts.data?.content.length ? <p className="rounded-lg border border-line bg-bg p-card-pad text-small text-muted">No posts found. Try a different search.</p> : <ul className="grid gap-4">
-        {posts.data.content.map(post => <li key={post.id} className="grid gap-3 rounded-lg border border-line bg-bg p-card-pad">
-          <div className="flex flex-wrap justify-between gap-2 text-label text-muted"><span>u/{post.authorUsername} · Community #{post.communityId}</span><time dateTime={post.createdAt}>{new Date(post.createdAt).toLocaleDateString()}</time></div>
-          <h2 className="break-words text-h3">{post.title}</h2>
-          <p className="line-clamp-3 whitespace-pre-wrap break-words text-small text-muted">{post.content}</p>
-          <p className="text-label text-muted">{post.score} score · {post.commentCount} comments</p>
-          <div className="flex items-center justify-between gap-2">
-            <Button href={`${routes.adminUsers}?username=${encodeURIComponent(post.authorUsername)}`} variant="secondary" className="max-sm:px-2 max-sm:text-small">Moderate author</Button>
-            <Button variant="danger-outline" className="max-sm:px-2 max-sm:text-small" onClick={() => { remove.reset(); setTarget(post) }}>Remove post</Button>
-          </div>
+        {posts.data.content.map(post => <li key={post.id}>
+          <PostCard post={post} moderationActions={
+            <div className="flex items-center justify-between gap-2">
+              <Button href={`${routes.adminUsers}?username=${encodeURIComponent(post.authorUsername)}`} variant="secondary" className="max-sm:px-2 max-sm:text-small">Moderate author</Button>
+              <Button variant="danger-outline" className="max-sm:px-2 max-sm:text-small" onClick={() => { remove.reset(); setTarget(post) }}>Remove post</Button>
+            </div>
+          } />
         </li>)}
       </ul>}
       <Pagination page={page} totalPages={posts.data?.totalPages ?? 0} totalElements={posts.data?.totalElements} itemLabel="posts" onChange={setPage} />

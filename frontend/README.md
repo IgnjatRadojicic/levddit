@@ -43,7 +43,7 @@ All paths live in `src/shared/config/routes.ts`.
   the client in `src/app/queryClient.ts` decides what is retried (never a 4xx; a 503 waits for `Retry-After`)
   and asks "who's logged in" again after a session 401 (a wrong-password `INVALID_CREDENTIALS` is a field error).
 - `mock/`: in-memory data still supports top posts and comment writes and votes. Post reads and post
-  creation, editing, and removal use the backend; post voting currently has no endpoint.
+  creation, editing, removal, and voting use the backend.
 
 `auth.ts` uses real requests for the session, logout, sign-in, and sign-up. The gateway manages tokens
 and CSRF protection for the browser session.

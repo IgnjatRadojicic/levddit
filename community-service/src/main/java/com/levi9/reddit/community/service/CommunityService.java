@@ -8,10 +8,15 @@ import com.levi9.reddit.community.dto.CommunitySort;
 import com.levi9.reddit.community.dto.InternalCommunityDTO;
 import com.levi9.reddit.community.dto.PageDTO;
 import com.levi9.reddit.community.entity.Community;
+import com.levi9.reddit.community.entity.CommunityMemberId;
 import com.levi9.reddit.community.exception.CommunityNotFoundException;
 import com.levi9.reddit.community.exception.ConflictException;
 import com.levi9.reddit.community.exception.ErrorType;
+import com.levi9.reddit.community.repository.CommunityMemberRepository;
 import com.levi9.reddit.community.repository.CommunityRepository;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -30,6 +35,7 @@ public class CommunityService {
     private static final Sort MOST_MEMBERS_FIRST = Sort.by(Sort.Order.desc("memberCount"), Sort.Order.desc("id"));
 
     private final CommunityRepository communities;
+    private final CommunityMemberRepository members;
     private final PostServiceClient postServiceClient;
 
     /**
@@ -39,7 +45,7 @@ public class CommunityService {
      * @param name only communities whose name contains this text, or {@code null}/blank for all
      */
     @Transactional(readOnly = true)
-    public PageDTO<CommunityDTO> findCommunities(CommunitySort sort, String name, int page, int size) {
+    public PageDTO<CommunityDTO> findCommunities(CommunitySort sort, String name, int page, int size, Long viewerId) {
         Pageable pageable = PageRequest.of(page, size, sortOf(sort));
         String filter = name == null || name.isBlank() ? null : name.strip();
 
@@ -47,7 +53,17 @@ public class CommunityService {
                 ? communities.findByActiveTrue(pageable)
                 : communities.findByActiveTrueAndNameContainingIgnoreCase(filter, pageable);
 
-        return toPage(result, community -> new CommunityDTO(community.getName(), community.getMemberCount()));
+        Set<Long> joined = joinedAmong(result.getContent(), viewerId);
+        return toPage(result, community -> new CommunityDTO(
+                community.getName(), community.getMemberCount(), joined.contains(community.getId())));
+    }
+
+    /** A visitor without a session has joined nothing, so no query is sent for them or for an empty page. */
+    private Set<Long> joinedAmong(List<Community> page, Long viewerId) {
+        if (viewerId == null || page.isEmpty()) {
+            return Collections.emptySet();
+        }
+        return members.findJoinedCommunityIds(viewerId, page.stream().map(Community::getId).toList());
     }
 
     /** ADMIN list of shut-down communities, same shape and sorting options as the public active list. */
@@ -60,7 +76,7 @@ public class CommunityService {
                 ? communities.findByActiveFalse(pageable)
                 : communities.findByActiveFalseAndNameContainingIgnoreCase(filter, pageable);
 
-        return toPage(result, community -> new CommunityDTO(community.getName(), community.getMemberCount()));
+        return toPage(result, community -> new CommunityDTO(community.getName(), community.getMemberCount(), false));
     }
 
     /** Null active means no status restriction. Sorting and pagination apply to the combined result. */
@@ -89,16 +105,14 @@ public class CommunityService {
         };
     }
 
+    /** {@code viewerId} is null for a visitor without a session; their {@code joined} is false. */
     @Transactional(readOnly = true)
-    public CommunityDetailDTO getCommunity(String name) {
+    public CommunityDetailDTO getCommunity(String name, Long viewerId) {
         Community community = communities.findActiveByName(name)
                 .orElseThrow(() -> new CommunityNotFoundException(name));
-        return new CommunityDetailDTO(
-                community.getId(),
-                community.getName(),
-                community.getDescription(),
-                community.getMemberCount(),
-                community.getCreatedAt());
+        boolean joined = viewerId != null
+                && members.existsById(new CommunityMemberId(community.getId(), viewerId));
+        return detail(community, joined);
     }
 
     /** Internal lookup by id: a missing or inactive community is a 404 to the caller. */
@@ -120,7 +134,7 @@ public class CommunityService {
         try {
             Community saved = communities.save(community);
             communities.flush(); // surface a concurrent duplicate here, where we can map it to 409
-            return detail(saved);
+            return detail(saved, false); // creating a community does not join the creator to it
         } catch (DataIntegrityViolationException ex) {
             throw new ConflictException(ErrorType.COMMUNITY_NAME_TAKEN, "Community name is already taken: " + name);
         }
@@ -147,13 +161,15 @@ public class CommunityService {
                 .orElseThrow(() -> new CommunityNotFoundException(name));
     }
 
-    private static CommunityDetailDTO detail(Community community) {
+    private static CommunityDetailDTO detail(Community community, boolean joined) {
         return new CommunityDetailDTO(
                 community.getId(),
                 community.getName(),
                 community.getDescription(),
+                community.getCreatorId(),
                 community.getMemberCount(),
-                community.getCreatedAt());
+                community.getCreatedAt(),
+                joined);
     }
 
     static <E, R> PageDTO<R> toPage(Page<E> page, Function<E, R> mapper) {
