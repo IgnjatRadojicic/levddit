@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.levi9.reddit.post.client.CommunityDirectory;
 import com.levi9.reddit.post.dto.PostDTO;
 import com.levi9.reddit.post.dto.PostImageDTO;
 import com.levi9.reddit.post.entity.Post;
@@ -23,6 +24,7 @@ import java.time.Clock;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** Images in post responses and serving one image file. */
 class PostImageQueryTest {
@@ -32,8 +34,9 @@ class PostImageQueryTest {
     private final PostRepository posts = mock(PostRepository.class);
     private final ImageStorage imageStorage = mock(ImageStorage.class);
     private final PostQueryService service =
-            new PostQueryService(posts, mock(PostVoteRepository.class), mock(CommentRepository.class),
-                    imageStorage, Clock.systemUTC());
+            new PostQueryService(mock(CommunityDirectory.class), posts, mock(PostVoteRepository.class),
+                    mock(CommentRepository.class), imageStorage, Clock.systemUTC(),
+                    mock(PlatformTransactionManager.class));
 
     private final Post post = withId(new Post("Hello", 1L, "luka", 7L, "java"), 3L);
     private final PostImage first = withId(post.addImage("posts/a.png"), 10L);

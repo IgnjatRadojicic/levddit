@@ -1,7 +1,7 @@
 import type { AdminCommunityFilters, AdminUserFilters } from './admin'
 import type { PageParams } from './contracts/common'
 import type { CommunityListParams } from './contracts/communities'
-import type { PostListParams } from './contracts/posts'
+import type { FollowingPostParams, PostListParams, TopPeriod } from './contracts/posts'
 
 /**
  * Every TanStack Query key in one place. A key names a piece of server data, and the cache stores one
@@ -49,6 +49,12 @@ export const queryKeys = {
     all: ['posts'] as const,
     /** One feed page: the community, search and page are all part of the key. */
     list: (params: PostListParams) => ['posts', 'list', params] as const,
+    /** The top 10: one answer per period. */
+    top: (period: TopPeriod) => ['posts', 'top', period] as const,
+    /** Prefix for every page of the following feed; invalidated on join/leave. */
+    followingPages: ['posts', 'following'] as const,
+    /** One page of the following feed: the sort and page are part of the key. */
+    following: (params: FollowingPostParams) => ['posts', 'following', params] as const,
     /** The top bar's title suggestions: fewer than a page, keyed by the typed text. */
     search: (q: string, limit: number) => ['posts', 'search', q, limit] as const,
     /** The profile's short list of the logged-in user's posts. */

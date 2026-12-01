@@ -1,6 +1,7 @@
 package com.levi9.reddit.community.controller;
 
 import com.levi9.reddit.community.dto.InternalCommunityDTO;
+import com.levi9.reddit.community.dto.InternalJoinedCommunitiesDTO;
 import com.levi9.reddit.community.service.CommunityMembershipService;
 import com.levi9.reddit.community.service.CommunityService;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -35,5 +36,11 @@ public class InternalCommunityController {
         return membershipService.isMember(id, userId)
                 ? ResponseEntity.noContent().build()
                 : ResponseEntity.notFound().build();
+    }
+
+    @GetMapping("/members/{userId}/ids")
+    @Operation(summary = "Ids of the active communities the user has joined; for post-service's following feed")
+    public InternalJoinedCommunitiesDTO joinedCommunityIds(@PathVariable long userId) {
+        return membershipService.joinedCommunityIds(userId);
     }
 }
