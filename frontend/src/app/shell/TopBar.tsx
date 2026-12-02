@@ -22,7 +22,7 @@ export interface TopBarProps {
 
 /** The forum's fixed top bar: the menu (small screens), the brand, the search and the account. */
 export function TopBar({ user, drawerOpen, drawerId, onOpenDrawer, sidebar }: TopBarProps) {
-  const { unreadCount } = useNotifications()
+  const { unreadCount, unreadError } = useNotifications()
 
   return (
     <header className="fixed inset-x-0 top-0 z-40 h-app-bar border-b border-line bg-bg">
@@ -58,11 +58,15 @@ export function TopBar({ user, drawerOpen, drawerId, onOpenDrawer, sidebar }: To
           {user && (
             <Link
               to={routes.notifications}
-              aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+              aria-label={
+                unreadCount === undefined && unreadError
+                  ? 'Notifications, unread count unavailable'
+                  : unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'
+              }
               className="relative grid size-10 place-items-center rounded-btn text-ink hover:bg-surface"
             >
               <Bell className="size-5" aria-hidden="true" />
-              {unreadCount > 0 && (
+              {unreadCount !== undefined && unreadCount > 0 && (
                 <span aria-hidden="true" className="absolute top-0 right-0 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] leading-4 font-bold text-danger-ink">
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </span>
