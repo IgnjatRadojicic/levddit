@@ -68,7 +68,7 @@ class EmailSendingTests {
         awaitEmptyQueue();
         List<JsonNode> sent = emailsTo(address);
         assertThat(sent).hasSize(1);
-        assertThat(sent.getFirst().get("subject").asString()).isEqualTo("Your levddit account has been suspended");
+        assertThat(sent.getFirst().get("subject").asString()).isEqualTo("Your Levddit account has been suspended");
         assertThat(sent.getFirst().get("body").asString()).contains("Spam in three communities");
         assertThat(sent.getFirst().get("source").asString()).isEqualTo(TestcontainersConfiguration.SENDER);
         assertThat(rowsFor(eventId)).isEqualTo(1);
@@ -84,7 +84,7 @@ class EmailSendingTests {
 
         awaitEmptyQueue();
         assertThat(emailsTo(address)).singleElement()
-                .satisfies(email -> assertThat(email.get("subject").asString()).isEqualTo("Welcome to levddit, ana"));
+                .satisfies(email -> assertThat(email.get("subject").asString()).isEqualTo("Welcome to Levddit, ana"));
     }
 
     @Test

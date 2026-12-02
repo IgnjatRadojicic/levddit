@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getMe } from '@/shared/api/auth'
 import {
@@ -46,6 +46,8 @@ function messageOf(error: unknown): string {
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [actionError, setActionError] = useState<string | null>(null)
+  const [notificationToast, setNotificationToast] = useState<{ id: number; userId: number; count: number } | null>(null)
+  const previousUnread = useRef<{ userId: number; count: number } | null>(null)
   const me = useQuery({ queryKey: queryKeys.me, queryFn: getMe })
   const authenticated = me.data != null
   const userId = me.data?.id ?? null
@@ -53,7 +55,28 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     queryKey: queryKeys.notifications.unreadCount(userId),
     queryFn: getUnreadNotificationCount,
     enabled: authenticated,
+    refetchInterval: 30_000,
   })
+  useEffect(() => {
+    const count = unread.data?.count
+    if (!authenticated || userId === null || count === undefined) {
+      previousUnread.current = null
+      return
+    }
+
+    const previous = previousUnread.current
+    previousUnread.current = { userId, count }
+    if (previous && previous.userId === userId && count > previous.count) {
+      setNotificationToast({ id: Date.now(), userId, count: count - previous.count })
+      // New notifications arrived: a list on screen refetches now; a list not on screen only goes stale.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications.lists(userId) })
+    }
+  }, [authenticated, queryClient, unread.data?.count, userId])
+  useEffect(() => {
+    if (!notificationToast) return
+    const timeout = window.setTimeout(() => setNotificationToast(null), 6_000)
+    return () => window.clearTimeout(timeout)
+  }, [notificationToast])
   const preferences = useQuery({
     queryKey: queryKeys.notifications.preferences(userId),
     queryFn: getNotificationPreferences,
@@ -128,7 +151,32 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     },
   }
 
-  return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>
+  return (
+    <NotificationContext.Provider value={value}>
+      {children}
+      {authenticated && notificationToast?.userId === userId && (
+        <div
+          key={notificationToast.id}
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="fixed right-4 top-20 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-4 rounded-lg border border-line bg-bg px-4 py-3 text-small text-ink shadow-lg"
+        >
+          <span>
+            You have {notificationToast.count} new {notificationToast.count === 1 ? 'notification' : 'notifications'}
+          </span>
+          <button
+            type="button"
+            aria-label="Dismiss notification message"
+            className="cursor-pointer text-muted hover:text-ink"
+            onClick={() => setNotificationToast(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
+    </NotificationContext.Provider>
+  )
 }
 
 // oxlint-disable-next-line react/only-export-components

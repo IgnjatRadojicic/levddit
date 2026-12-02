@@ -28,6 +28,7 @@ spring:
   datasource:
     hikari:
       schema: auth   # connections start in this schema, so native SQL finds the tables too
+      maximum-pool-size: 5   # five services share a db.t4g.micro (about 80 connections); a deploy runs old and new tasks side by side
   flyway:
     schemas: auth
     default-schema: auth
