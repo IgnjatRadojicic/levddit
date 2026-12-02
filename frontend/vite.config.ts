@@ -1,7 +1,8 @@
 import { resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig, type Plugin, type ProxyOptions } from 'vite'
+import { defineConfig, loadEnv, type Plugin, type ProxyOptions } from 'vite'
+import { publicOrigin } from './src/shared/seo/origin.ts'
 
 /** `/welcome` (no slash) would fall back to the app's index.html; send it to the welcome document. */
 const welcomeSlash: Plugin = {
@@ -24,7 +25,10 @@ const welcomeSlash: Plugin = {
  * The gateway's paths, the same list as nginx.conf. '/api' covers '/api-docs' too; the logout key is a regex so it
  * matches /logout exactly. Everything else, /signin and /signup included, is the React app.
  */
-const gatewayPaths = ['/api', '/oauth2', '/login/oauth2', '^/logout$', '/connect', '/.well-known', '/swagger-ui', '/v3/api-docs']
+const gatewayPaths = [
+  '/api', '/oauth2', '/login/oauth2', '^/logout$', '/connect', '/.well-known', '/swagger-ui', '/v3/api-docs',
+  '^/robots\\.txt$', '^/sitemap(?:-[a-z]+(?:-[0-9]+)?)?\\.xml$',
+]
 /**
  * The same headers nginx.conf sends: Host stays localhost:3000 (no changeOrigin), plus X-Forwarded-For and -Proto.
  * Not `xfwd: true`: it also adds X-Forwarded-Host and -Port, and with those the gateway hands auth-service a host
@@ -42,22 +46,42 @@ const toGateway: ProxyOptions = {
 
 // Two documents: the forum app at / (index.html) and the welcome page at /welcome (welcome/index.html).
 // Both load src/shared/styles/index.css; motion, section grounds and three.js load on the welcome page only.
-export default defineConfig({
-  plugins: [react(), tailwindcss(), welcomeSlash],
-  resolve: { alias: { '@': resolve(import.meta.dirname, 'src') } },
-  // Port 3000 is the public origin (the issuer, and where logins come back to), so the dev server must run there.
-  // Compose's frontend container uses it too: run one or the other (docker compose stop frontend).
-  server: {
-    port: 3000,
-    strictPort: true,
-    proxy: Object.fromEntries(gatewayPaths.map(path => [path, toGateway])),
-  },
-  build: {
-    rollupOptions: {
-      input: {
-        app: resolve(import.meta.dirname, 'index.html'),
-        welcome: resolve(import.meta.dirname, 'welcome/index.html'),
+export default defineConfig(({ command, mode }) => {
+  const env = loadEnv(mode, import.meta.dirname, 'APP_PUBLIC_URL')
+  const origin = publicOrigin(env.APP_PUBLIC_URL, command === 'serve')
+  const welcomeMetadata: Plugin = {
+    name: 'welcome-metadata',
+    transformIndexHtml(_html, context) {
+      if (context.filename !== resolve(import.meta.dirname, 'welcome/index.html')) return
+      return [
+        { tag: 'link', attrs: { rel: 'canonical', href: `${origin}/welcome/` }, injectTo: 'head' },
+        ...Object.entries({
+          'og:url': `${origin}/welcome/`,
+          'og:site_name': 'Levddit',
+          'og:image': `${origin}/brand/levi9-mark.png`,
+          'og:image:alt': 'Levi9 logo, the Levddit community brand',
+        }).map(([property, content]) => ({ tag: 'meta', attrs: { property, content }, injectTo: 'head' as const })),
+      ]
+    },
+  }
+  return {
+    plugins: [react(), tailwindcss(), welcomeSlash, welcomeMetadata],
+    define: { 'import.meta.env.VITE_PUBLIC_ORIGIN': JSON.stringify(origin) },
+    resolve: { alias: { '@': resolve(import.meta.dirname, 'src') } },
+    // Port 3000 is the public origin (the issuer, and where logins come back to), so the dev server must run there.
+    // Compose's frontend container uses it too: run one or the other (docker compose stop frontend).
+    server: {
+      port: 3000,
+      strictPort: true,
+      proxy: Object.fromEntries(gatewayPaths.map(path => [path, toGateway])),
+    },
+    build: {
+      rollupOptions: {
+        input: {
+          app: resolve(import.meta.dirname, 'index.html'),
+          welcome: resolve(import.meta.dirname, 'welcome/index.html'),
+        },
       },
     },
-  },
+  }
 })
