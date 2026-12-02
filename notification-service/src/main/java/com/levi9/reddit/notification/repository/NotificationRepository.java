@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 
 /**
  * The writes and lookups the queue consumer needs, as plain SQL: it only inserts and asks yes/no questions, so it
@@ -65,6 +66,93 @@ public class NotificationRepository {
                 .query(Boolean.class)
                 .optional()
                 .orElse(false);
+    }
+
+    public List<StoredNotification> findPage(long userId, int page, int size, boolean unreadOnly) {
+        return jdbc.sql("""
+                        SELECT id, type, post_id, comment_id, post_title, actor_username, milestone, created_at,
+                               read_at
+                        FROM notifications
+                        WHERE recipient_id = :userId AND (:unreadOnly = false OR read_at IS NULL)
+                        ORDER BY created_at DESC, id DESC
+                        LIMIT :size OFFSET :offset
+                        """)
+                .param("userId", userId)
+                .param("unreadOnly", unreadOnly)
+                .param("size", size)
+                .param("offset", (long) page * size)
+                .query((rs, rowNum) -> new StoredNotification(
+                        rs.getLong("id"),
+                        NotificationType.valueOf(rs.getString("type")),
+                        rs.getLong("post_id"),
+                        rs.getObject("comment_id", Long.class),
+                        rs.getString("post_title"),
+                        rs.getString("actor_username"),
+                        rs.getObject("milestone", Integer.class),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                        rs.getObject("read_at", OffsetDateTime.class) != null))
+                .list();
+    }
+
+    public long countForUser(long userId, boolean unreadOnly) {
+        return jdbc.sql("""
+                        SELECT count(*) FROM notifications
+                        WHERE recipient_id = :userId AND (:unreadOnly = false OR read_at IS NULL)
+                        """)
+                .param("userId", userId)
+                .param("unreadOnly", unreadOnly)
+                .query(Long.class)
+                .single();
+    }
+
+    public long countUnreadForUser(long userId) {
+        return jdbc.sql("SELECT count(*) FROM notifications WHERE recipient_id = :userId AND read_at IS NULL")
+                .param("userId", userId)
+                .query(Long.class)
+                .single();
+    }
+
+    /** Updates only an owned row; matching an already-read row remains a successful idempotent operation. */
+    public boolean markRead(long userId, long notificationId) {
+        return jdbc.sql("""
+                        UPDATE notifications SET read_at = COALESCE(read_at, now())
+                        WHERE recipient_id = :userId AND id = :notificationId
+                        """)
+                .param("userId", userId)
+                .param("notificationId", notificationId)
+                .update() == 1;
+    }
+
+    public int markAllRead(long userId) {
+        return jdbc.sql("""
+                        UPDATE notifications SET read_at = now()
+                        WHERE recipient_id = :userId AND read_at IS NULL
+                        """)
+                .param("userId", userId)
+                .update();
+    }
+
+    public boolean preferenceEnabled(long userId, NotificationType type) {
+        return jdbc.sql("""
+                        SELECT enabled FROM notification_preferences WHERE user_id = :userId AND type = :type
+                        """)
+                .param("userId", userId)
+                .param("type", type.name())
+                .query(Boolean.class)
+                .optional()
+                .orElse(true);
+    }
+
+    public void savePreference(long userId, NotificationType type, boolean enabled) {
+        jdbc.sql("""
+                        INSERT INTO notification_preferences (user_id, type, enabled)
+                        VALUES (:userId, :type, :enabled)
+                        ON CONFLICT (user_id, type) DO UPDATE SET enabled = EXCLUDED.enabled
+                        """)
+                .param("userId", userId)
+                .param("type", type.name())
+                .param("enabled", enabled)
+                .update();
     }
 
     // The Postgres driver binds OffsetDateTime to TIMESTAMPTZ directly; UTC keeps the stored instant unambiguous.
