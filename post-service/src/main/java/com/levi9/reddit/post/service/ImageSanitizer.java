@@ -58,15 +58,17 @@ class ImageSanitizer {
     static final long MAX_PIXELS = 24_000_000L;
 
     /**
-     * Memory one image may use while processed: its decoded pixels, plus the upright copy when one is needed. The
-     * pixel cap alone is not enough, since a 16-bit RGBA PNG takes 8 bytes per pixel. 150 MB covers a 24 MP photo
-     * that has to be turned (two 3-byte-per-pixel images).
+     * Estimated pixel-buffer memory per image: decoded pixels, an upright or format-converted copy when needed,
+     * and the preview buffer. The pixel cap alone is insufficient because a 16-bit RGBA PNG takes 8 bytes per
+     * pixel. 150 MiB accommodates a rotated 24 MP photo with two 3-byte-per-pixel buffers plus a preview of at
+     * most 960 x 960 pixels at 4 bytes per pixel. Encoded byte arrays, codec buffers and object overhead are
+     * additional.
      */
     static final long MAX_WORKING_BYTES = 150L * 1024 * 1024;
 
     /**
-     * Images processed at the same time, across all requests. With {@link #MAX_WORKING_BYTES} this keeps image
-     * work under 300 MB of the heap however many uploads arrive; further uploads wait their turn.
+     * Images processed at the same time, across all requests. With {@link #MAX_WORKING_BYTES} this keeps
+     * estimated pixel-buffer memory under 300 MiB however many uploads arrive; further uploads wait their turn.
      */
     static final int MAX_CONCURRENT = 2;
 
