@@ -31,7 +31,7 @@ class AdminUserProfileTests {
     @Autowired JdbcTemplate jdbc;
     private User target;
     private User other;
-    private static final String URL = "/api/admin/users/reader";
+    private static final String URL = "/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/reader";
     private static final String BODY = "{\"firstName\":\" Updated \",\"lastName\":\" Name \",\"email\":\" updated@example.test \"}";
 
     @BeforeEach void seed() {

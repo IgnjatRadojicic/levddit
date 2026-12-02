@@ -13,7 +13,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * auth-service's own API, {@code /api/users/**} and the admin routes under {@code /api/admin/**}, as a resource
+ * auth-service's own API, {@code /api/users/**} and the admin routes under {@code /api/admin-fe688886cb2275170b37ed4b5cdbad21/**}, as a resource
  * server: the same as any service behind the gateway.
  * The gateway sends the user's access token; this chain accepts that and nothing else.
  * <p>
@@ -31,7 +31,7 @@ public class UserApiSecurityConfig {
     @Bean
     @Order(2)
     SecurityFilterChain userApiChain(HttpSecurity http) throws Exception {
-        http.securityMatcher("/api/users/**", "/api/admin/**")
+        http.securityMatcher("/api/users/**", "/api/admin-fe688886cb2275170b37ed4b5cdbad21/**")
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(AbstractHttpConfigurer::disable)
                 .oauth2ResourceServer(resourceServer -> resourceServer
@@ -40,7 +40,7 @@ public class UserApiSecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/users/public/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/users/public/id/*").permitAll()
                         // The team's prefix for admin routes: any endpoint under it is admin-only by its path alone.
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/admin-fe688886cb2275170b37ed4b5cdbad21/**").hasRole("ADMIN")
                         .anyRequest().authenticated());
         return http.build();
     }

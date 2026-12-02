@@ -41,7 +41,7 @@ class SecurityConfig {
         PathPatternRequestMatcher.Builder path = PathPatternRequestMatcher.withDefaults();
         var csrfTokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
         http
-                .addFilterBefore(new AdminMaskingFilter(clients, adminAccessTokenDecoder, csrfTokens), CsrfFilter.class)
+                .addFilterAfter(new AdminMaskingFilter(clients, adminAccessTokenDecoder, csrfTokens), CsrfFilter.class)
                 // The session cookie goes along on every request, so every state-changing call needs the token from
                 // the XSRF-TOKEN cookie in the X-XSRF-TOKEN header. Login and register are left to auth-service,
                 // which checks its own token: one request should not need two.

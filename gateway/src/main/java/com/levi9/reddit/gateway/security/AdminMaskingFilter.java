@@ -22,11 +22,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.List;
 
-/** Runs after session restoration, before CSRF and routing. It never trusts login-time ID-token roles. */
+/** Runs after session restoration, after CSRF, before routing. It never trusts login-time ID-token roles. */
 public final class AdminMaskingFilter extends OncePerRequestFilter {
     public static final String CHECKED_TOKEN = AdminMaskingFilter.class.getName() + ".checkedToken";
     private static final Logger log = LoggerFactory.getLogger(AdminMaskingFilter.class);
-    private static final RequestMatcher ADMIN = PathPatternRequestMatcher.withDefaults().matcher("/api/admin/**");
+    private static final RequestMatcher ADMIN = PathPatternRequestMatcher.withDefaults().matcher("/api/admin-fe688886cb2275170b37ed4b5cdbad21/**");
+    private static final RequestMatcher ADMIN_UI = PathPatternRequestMatcher.withDefaults().matcher("/admin/**");
     private final OAuth2AuthorizedClientManager clients;
     private final JwtDecoder decoder;
     private final CsrfTokenRepository csrfTokens;
@@ -38,7 +39,7 @@ public final class AdminMaskingFilter extends OncePerRequestFilter {
     }
 
     static boolean isAdminPath(HttpServletRequest request) {
-        return ADMIN.matches(request);
+        return ADMIN.matches(request) || ADMIN_UI.matches(request);
     }
 
     @Override
@@ -77,7 +78,7 @@ public final class AdminMaskingFilter extends OncePerRequestFilter {
                 return;
             }
         } catch (ClientAuthorizationException failure) {
-            // This filter runs before the outer routing failure handler can catch refresh failures.
+            // Handle refresh failures here, before routing can proceed.
             csrfTokens.loadDeferredToken(request, response).get();
             RefreshFailedFilter.respondToFailure(request, response, failure);
             return;
