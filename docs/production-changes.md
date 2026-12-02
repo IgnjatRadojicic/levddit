@@ -86,9 +86,25 @@ picking up RDS password rotations.
   itself.
 
 ### Admin endpoint masking
-- The gateway conceals `/api/admin` and `/api/admin/**` from anonymous callers and non-admins with its normal
-  `404` error response, before CSRF validation or proxying. This includes unknown paths in that namespace.
-  Admins must log in through the existing login flow first.
+- Dedicated admin APIs use the stable demo prefix `/api/admin-fe688886cb2275170b37ed4b5cdbad21`.
+  The old `/api/admin` prefix has no route. This 128-bit random suffix is an obscurity layer, not a credential.
+  CSRF runs first: protected writes without a valid token return `403`, just like writes to unknown API paths.
+  With valid CSRF (or a safe method), anonymous callers and non-admins receive the gateway's normal `404`.
+  This includes unknown paths in the namespace. Admins must log in through the existing login flow first.
+- The admin frontend is a separate build (`frontend/dist-admin/`), served by the gateway at `/admin` and
+  `/admin/assets/**` only after the same access-token check. It is packaged under `classpath:/admin-ui/`,
+  outside public static directories, with `Cache-Control: no-store`. The public `frontend/dist/` must never
+  include these files. `npm run build` checks that the public output does not contain the admin API prefix.
+  CloudFront forwards `/admin*` to the gateway with caching disabled; apply this infrastructure change before
+  deploying the split frontend. The image workflow rebuilds the gateway when frontend source changes.
+- For local IDE/Maven runs, build the frontend first and set
+  `ADMIN_UI_LOCATION=file:/absolute/path/to/frontend/dist-admin/` (include the trailing slash). Docker packages
+  the build automatically: `docker compose build gateway frontend`. Building the gateway image directly now
+  uses the repository root: `docker build -f gateway/Dockerfile .`.
+- Demo Swagger/OpenAPI remains available wherever the `dev` profile is enabled and reveals the demo prefix.
+  The checked-in prefix is also visible to repository readers. Before actual use, close documentation and
+  rotate the prefix in gateway routing/masking, auth-service mappings/security, frontend API code, and tests;
+  rebuild and deploy these components together. Rotation does not replace server-side ADMIN authorization.
 - The gate resolves (and when necessary refreshes) the session's access token, validates its signature, issuer,
   timestamps and subject, and checks its `roles` claim. It does not use the login-time ID-token roles returned
   by `/api/me`. An admin request relays exactly the checked token to auth-service; downstream JWT checks remain.

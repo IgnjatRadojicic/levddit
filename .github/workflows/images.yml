@@ -10,9 +10,11 @@ on:
       - 'auth-service/**'
       - 'community-service/**'
       - 'gateway/**'
+      - 'frontend/**' # the gateway image packages the protected admin frontend
       - 'post-service/**'
       - 'notification-service/**'
       - 'pom.xml'
+      - '.dockerignore'
       - '.github/workflows/images.yml'
   workflow_dispatch:
 
@@ -84,7 +86,8 @@ jobs:
         if: steps.existing.outputs.exists == 'false'
         uses: docker/build-push-action@v6
         with:
-          context: ./${{ matrix.service }}
+          context: ${{ matrix.service == 'gateway' && '.' || format('./{0}', matrix.service) }}
+          file: ./${{ matrix.service }}/Dockerfile
           platforms: linux/amd64      # matches the ECS task definitions (X86_64)
           push: true
           tags: ${{ steps.ecr.outputs.registry }}/${{ env.REPOSITORY }}:${{ github.sha }}

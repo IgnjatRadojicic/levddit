@@ -30,6 +30,7 @@ locals {
   # vite.config.ts proxy them for local development only, and Swagger is not exposed in production.
   gateway_paths = [
     "/api*",
+    "/admin*", # private HTML and assets: gateway checks ADMIN, CDN caching remains disabled
     "/oauth2*",
     "/login/oauth2*",
     "/connect*",
