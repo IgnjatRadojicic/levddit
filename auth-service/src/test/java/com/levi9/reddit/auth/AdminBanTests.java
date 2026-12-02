@@ -1,5 +1,6 @@
 package com.levi9.reddit.auth;
 
+import com.levi9.reddit.auth.config.NotificationQueueProperties;
 import com.levi9.reddit.auth.entity.User;
 import com.levi9.reddit.auth.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,9 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import software.amazon.awssdk.services.sqs.SqsClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -33,7 +37,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * The ban endpoints through the real resource server: tokens signed with auth-service's own key, as the gateway
  * relays them, and real Postgres. A ban ends the user's logins (their authorizations are deleted); only an admin
- * token may do it, and an unban brings no session back.
+ * token may do it, and an unban brings no session back. A ban is reported on the notification queue (Moto) for the
+ * ban email.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -53,6 +58,17 @@ class AdminBanTests {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private SqsClient sqs;
+
+    @Autowired
+    private NotificationQueueProperties queueProperties;
+
+    @Autowired
+    private JsonMapper json;
+
+    private NotificationQueue queue;
+
     private User admin;
     private User marko;
     private User other;
@@ -66,6 +82,28 @@ class AdminBanTests {
         insertAuthorization("marko-laptop", marko.getId());
         insertAuthorization("marko-phone", marko.getId());
         insertAuthorization("other-laptop", other.getId());
+        queue = new NotificationQueue(sqs, queueProperties, json);
+        queue.clear();
+    }
+
+    @Test
+    void aBanIsReportedForTheBanEmail() throws Exception {
+        ban("marko", token(admin, "ADMIN")).andExpect(status().isNoContent());
+
+        JsonNode payload = queue.awaitEvent("USER_BANNED", "marko").get("payload");
+        assertThat(payload.get("userId").asLong()).isEqualTo(marko.getId());
+        assertThat(payload.get("reason").asString()).isEqualTo("spam");
+    }
+
+    @Test
+    void aRejectedSecondBanIsNotReported() throws Exception {
+        String adminToken = token(admin, "ADMIN");
+        ban("marko", adminToken).andExpect(status().isNoContent());
+        queue.awaitEvent("USER_BANNED", "marko");
+
+        ban("marko", adminToken).andExpect(status().isConflict());
+
+        queue.assertNoEvent("USER_BANNED", "marko", Duration.ofSeconds(2));
     }
 
     @Test

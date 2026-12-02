@@ -1,14 +1,22 @@
 <!doctype html>
-<html lang="en" data-radius="round">
+<html data-theme="dark" lang="en" data-radius="round">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // Apply the saved or browser preference before the page paints.
+      let savedTheme;
+      try {
+        savedTheme = localStorage.getItem('levddit-theme');
+      } catch { /* Storage may be unavailable. */ }
+      document.documentElement.dataset.theme = savedTheme === 'light' || savedTheme === 'dark'
+        ? savedTheme
+        : typeof window.matchMedia === 'function' && !window.matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark';
+    </script>
     <link rel="icon" type="image/png" href="/brand/levi9-mark.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400..700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <meta name="description" content="Levddit, the forum for Levi9 people in all offices." />
-    <title>Levddit</title>
   </head>
   <body>
     <div id="root"></div>

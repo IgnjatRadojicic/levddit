@@ -67,9 +67,9 @@ export function ImageCarousel({ images, variant }: ImageCarouselProps) {
           {images.map((image, index) => {
             const picture = (
               <img
-                src={image.url}
+                src={variant === 'card' ? image.previewUrl ?? image.url : image.url}
                 alt={`Attachment ${index + 1} of ${count}`}
-                loading={index === 0 ? undefined : 'lazy'}
+                loading={variant === 'card' || index > 0 ? 'lazy' : undefined}
                 decoding="async"
                 draggable={false}
                 className="size-full object-contain"
@@ -92,7 +92,7 @@ export function ImageCarousel({ images, variant }: ImageCarouselProps) {
           })}
         </div>
 
-        <span aria-hidden="true" className="absolute top-2 right-2 rounded-full bg-ink/70 px-2 py-0.5 text-label font-medium text-white">
+        <span aria-hidden="true" className="absolute top-2 right-2 rounded-full bg-[rgb(20_24_51/0.7)] px-2 py-0.5 text-label font-medium text-white">
           {current + 1} / {count}
         </span>
         {current > 0 && (

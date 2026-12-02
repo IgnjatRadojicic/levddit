@@ -20,6 +20,14 @@ import org.springframework.data.repository.query.Param;
  */
 public interface UserRepository extends JpaRepository<User, Long> {
 
+    String SITEMAP_ELIGIBILITY = "u.deleted = false";
+
+    @Query("select u.username from User u where " + SITEMAP_ELIGIBILITY + " order by u.id asc")
+    Page<String> findSitemapUsernames(Pageable pageable);
+
+    @Query("select count(u) from User u where " + SITEMAP_ELIGIBILITY)
+    long countSitemapEligible();
+
     /** All accounts, including deleted ones; filters and paging are applied in the database. */
     @Query("""
             select u from User u

@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { PostResponse } from '@/shared/api/contracts/posts'
 import { PostCard } from './PostCard'
+import { PostImages } from './PostParts'
 
 const post: PostResponse = {
   id: 7,
@@ -87,5 +88,18 @@ describe('PostCard', () => {
     const html = render({ images: [{ id: 1, url: '/api/posts/7/images/1' }] })
     expect(html).not.toContain('carousel')
     expect(html).toContain('alt="Attached to the post"')
+  })
+
+  it('uses previews in cards and originals on the post page', () => {
+    const images = [1, 2].map(id => ({ id, url: `/original-${id}`, previewUrl: `/preview-${id}` }))
+    for (const attachments of [images.slice(0, 1), images]) {
+      const card = render({ images: attachments })
+      expect(card).toContain('src="/preview-1"')
+      expect(card).not.toContain('src="/original-1"')
+      expect(card.match(/loading="lazy"/g)).toHaveLength(attachments.length)
+      const page = renderToStaticMarkup(<PostImages images={attachments} variant="page" />)
+      expect(page).toContain('src="/original-1"')
+      expect(page).not.toContain('src="/preview-1"')
+    }
   })
 })

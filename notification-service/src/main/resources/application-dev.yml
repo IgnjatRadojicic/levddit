@@ -1,4 +1,13 @@
 spring:
+  cloud:
+    aws:
+      region:
+        static: eu-central-1   # the same region as production; Moto keeps queues per region
+      credentials:   # Moto accepts any key pair. Production has none: the task role signs the requests.
+        access-key: test
+        secret-key: test
+      sqs:
+        endpoint: ${APP_SQS_ENDPOINT:http://localhost:5000}   # Moto, a fake SQS; compose sets http://moto:5000
   datasource:
     url: jdbc:postgresql://localhost:5432/reddit
     username: reddit
@@ -15,3 +24,10 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
+
+app:
+  public-url: ${APP_PUBLIC_URL:http://localhost:3000}
+  email:
+    endpoint: ${APP_SES_ENDPOINT:http://localhost:5000}   # Moto, a fake SES; compose sets http://moto:5000
+  auth-service:
+    url: ${AUTH_SERVICE_URL:http://localhost:8081}   # compose sets http://auth-service:8081

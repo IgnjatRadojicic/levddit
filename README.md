@@ -84,8 +84,11 @@ flowchart LR
 - **auth-service** handles users, roles and refresh tokens, and signs the JWTs.
 - **community-service** handles communities and memberships.
 - **post-service** handles posts, comments and votes, and stores post images in S3.
-- **notification-service** is an integrated skeleton on port 8084, with JWT security, health checks and its own
-  `notification` schema. Notification endpoints, event delivery and UI are not implemented yet.
+- **notification-service** (port 8084) reads the notification SQS queue and turns in-app events (comments,
+  removals, upvote milestones) into rows in its own `notification` schema, applying the user's settings. Local Moto
+  provisions the queue and its dead-letter queue. auth-service already reports bans and registrations, and
+  post-service has the publisher; post-service's event call sites, the bell's endpoints and email sending are not
+  implemented yet (ban and welcome events wait in the dead-letter queue until then).
 - **Each service owns its own schema.** When data belongs to another service, it is stored
   only as an ID. No cross-schema joins.
 
@@ -94,7 +97,7 @@ flowchart LR
 | Auth | `auth` | Users, refresh tokens |
 | Community | `community` | Communities, memberships |
 | Post | `post` | Posts, images, comments, post votes, comment votes |
-| Notification | `notification` | Skeleton; no business models yet |
+| Notification | `notification` | Notifications, post milestones, notification preferences |
 
 Flyway applies each service's migrations on startup, and Hibernate validates the JPA mappings.
 Each service uses the usual Spring layout: `controller`, `service`, `repository`, `entity`, `dto`,
@@ -262,6 +265,13 @@ Requires Docker. For the backend checks without Docker Compose, you need Java 25
 docker compose up --build
 ```
 
+Moto provides local S3 and creates the `levddit-notifications` SQS queue with a
+`levddit-notifications-dlq` dead-letter queue (redrive after five receives), in `eu-central-1`.
+Producer messages use a UUID `eventId`, event `type`, UTC `occurredAt`, and type-specific `payload`; they must not
+include email addresses. Post-service publishes comment creation, comment removal and upvote milestone events
+(counted by likes, not by score) through its after-commit helper, and auth-service publishes bans and registrations.
+The notification consumer is follow-up work.
+
 | What | Where |
 | --- | --- |
 | Frontend | http://localhost:3000 |
@@ -285,6 +295,8 @@ fails (failures still fail CI). The status table is in the GitHub run summary, a
 
 ## Notes
 
+- Search discovery: the gateway generates `/robots.txt` and paginated XML sitemaps for public content.
+  See [search discovery and deployment](docs/SEARCH.md) for routing, visibility, and rollout checks.
 - The community list is `GET /api/communities?sort=new|top&name=&page=&size=`. It returns active
   communities with only their name and member count; the default order is `new`. Admins list
   shut-down communities with `?inactive=true`: the *presence* of the parameter selects the admin

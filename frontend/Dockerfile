@@ -3,6 +3,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+ARG APP_PUBLIC_URL=http://localhost:3000
+ENV APP_PUBLIC_URL=$APP_PUBLIC_URL
 RUN npm run build
 
 FROM nginx:stable-alpine

@@ -31,6 +31,8 @@ jobs:
     - name: Test
       run: npm test
     - name: Type check and build
+      env:
+        APP_PUBLIC_URL: ${{ vars.APP_PUBLIC_URL || (github.ref != 'refs/heads/main' && 'http://localhost:3000') || '' }}
       run: npm run build
     # The deploy job uploads these exact files, so what was tested is what goes live.
     - name: Save the build

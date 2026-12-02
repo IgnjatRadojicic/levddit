@@ -39,7 +39,7 @@ export function HowToJoin({ title, steps, post, replies }: HowToJoinProps) {
           ))}
         </ol>
         <div
-          className="col-span-full grid min-w-0 gap-5 rounded-lg bg-white p-7 shadow-[0_1px_2px_rgb(20_24_51/0.05),0_18px_40px_-18px_rgb(43_63_160/0.28)] lg:col-span-6 lg:col-start-7"
+          className="col-span-full grid min-w-0 gap-5 rounded-lg bg-p-bg p-7 shadow-[0_1px_2px_rgb(20_24_51/0.05),0_18px_40px_-18px_rgb(43_63_160/0.28)] lg:col-span-6 lg:col-start-7"
           data-ui=""
         >
           <SamplePostCard post={post} />

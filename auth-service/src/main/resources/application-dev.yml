@@ -19,6 +19,11 @@ app:
   oauth:
     gateway-client:
       secret: ${APP_OAUTH_GATEWAY_CLIENT_SECRET:local-gateway-secret}   # the gateway's dev profile has the same value
+  notifications:
+    endpoint: ${APP_SQS_ENDPOINT:http://localhost:5000}   # Moto, a fake SQS; compose sets http://moto:5000
+    # Moto accepts any key pair. Production has none: the task role signs the requests.
+    access-key: test
+    secret-key: test
   # One ADMIN account, created at startup if no account has this email (DevAdminAccount). Dev profile only.
   dev-admin:
     username: ${APP_DEVADMIN_USERNAME:admin}

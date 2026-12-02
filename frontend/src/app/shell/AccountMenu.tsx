@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Loader2, LogOut, User } from 'lucide-react'
+import { ChevronDown, Loader2, LogOut, Moon, User } from 'lucide-react'
 import { logout } from '@/shared/api/auth'
 import type { MeResponse } from '@/shared/api/contracts/auth'
 import { isApiError } from '@/shared/api/errors'
@@ -9,13 +9,15 @@ import { queryKeys } from '@/shared/api/queryKeys'
 import { routes } from '@/shared/config/routes'
 import { UserAvatar } from '@/features/users/UserAvatar'
 import { cn } from '@/shared/lib/cn'
+import { useTheme } from '@/shared/theme/useTheme'
 
 /**
  * The account in the top bar: the user's initials and name, opening a small panel with "Log out".
- * A disclosure (a button that shows and hides a panel), not an ARIA menu: one action doesn't need
+ * A disclosure (a button that shows and hides a panel), not an ARIA menu: these controls don't need
  * a menu's arrow-key model. Escape or a click outside closes it.
  */
 export function AccountMenu({ user }: { user: MeResponse }) {
+  const { theme, toggleTheme } = useTheme()
   const panelId = useId()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -90,6 +92,19 @@ export function AccountMenu({ user }: { user: MeResponse }) {
           <User className="size-4 text-muted" aria-hidden="true" />
           My profile
         </Link>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={theme === 'dark'}
+          onClick={toggleTheme}
+          className="flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-small font-medium text-ink hover:bg-surface"
+        >
+          <Moon className="size-4 shrink-0 text-muted" aria-hidden="true" />
+          <span className="flex-1">Dark mode</span>
+          <span aria-hidden="true" className={cn('flex h-5 w-9 items-center rounded-full p-0.5', theme === 'dark' ? 'bg-action' : 'bg-muted')}>
+            <span className={cn('size-4 rounded-full bg-action-ink transition-transform', theme === 'dark' && 'translate-x-4')} />
+          </span>
+        </button>
         <button
           type="button"
           className="flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-small font-medium text-ink hover:bg-surface disabled:cursor-default disabled:opacity-60"

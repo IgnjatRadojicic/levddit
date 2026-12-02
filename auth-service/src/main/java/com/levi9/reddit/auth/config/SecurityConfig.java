@@ -20,9 +20,9 @@ import java.time.Clock;
 
 /**
  * Everything that is neither an authorization server endpoint ({@code AuthorizationServerConfig}, order 1) nor the
- * user API ({@link UserApiSecurityConfig}, order 2): login, register, the CSRF token, health and the API docs. Login
- * is Spring Security's form login with JSON answers; the session it creates is what the authorize endpoint then sees,
- * so the browser is logged in to auth-service itself (single sign-on).
+ * user API ({@link UserApiSecurityConfig}, order 2): login, register, the CSRF token, the internal reads, health and
+ * the API docs. Login is Spring Security's form login with JSON answers; the session it creates is what the authorize
+ * endpoint then sees, so the browser is logged in to auth-service itself (single sign-on).
  */
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
@@ -60,6 +60,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         // Signing up cannot require being signed in.
                         .requestMatchers(REGISTER).permitAll()
+                        // Service-to-service reads (notification-service) rely on network isolation: auth-service is
+                        // only reachable through the gateway, which has no /internal/** route. No user token is needed
+                        // or checked here. Reads only: anything else under /internal stays locked.
+                        .requestMatchers(HttpMethod.GET, "/internal/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .anyRequest().authenticated());
         return http.build();

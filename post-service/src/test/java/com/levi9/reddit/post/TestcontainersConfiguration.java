@@ -1,5 +1,8 @@
 package com.levi9.reddit.post;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import com.levi9.reddit.post.client.CommunityDirectory;
@@ -13,6 +16,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.services.sqs.SqsClient;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -40,6 +45,43 @@ class TestcontainersConfiguration {
 					() -> "http://" + motoContainer.getHost() + ":" + motoContainer.getMappedPort(5000));
 			registry.add("app.s3.access-key", () -> "test");
 			registry.add("app.s3.secret-key", () -> "test");
+		};
+	}
+
+	/** The notification queue lives in the same Moto, so committed test writes never reach real AWS. */
+	@Bean
+	DynamicPropertyRegistrar notificationQueueEndpoint(GenericContainer<?> motoContainer) {
+		return registry -> {
+			registry.add("app.notifications.endpoint",
+					() -> "http://" + motoContainer.getHost() + ":" + motoContainer.getMappedPort(5000));
+			registry.add("app.notifications.access-key", () -> "test");
+			registry.add("app.notifications.secret-key", () -> "test");
+		};
+	}
+
+	/**
+	 * docker-compose's init script creates the queue; Testcontainers has to do it itself. Moto can be slow to accept
+	 * its first request, so a timeout here must never break the application context of every test.
+	 */
+	@Bean
+	ApplicationRunner createNotificationQueue(
+			SqsClient sqs, @Value("${app.notifications.queue-name}") String queueName) {
+		return args -> {
+			for (int attempt = 1; attempt <= 5; attempt++) {
+				try {
+					sqs.createQueue(request -> request.queueName(queueName));
+					return;
+				} catch (SdkException e) {
+					LoggerFactory.getLogger(TestcontainersConfiguration.class).warn(
+							"Could not create notification queue in Moto (attempt {}): {}", attempt, e.getMessage());
+					try {
+						Thread.sleep(1000);
+					} catch (InterruptedException interrupted) {
+						Thread.currentThread().interrupt();
+						return;
+					}
+				}
+			}
 		};
 	}
 

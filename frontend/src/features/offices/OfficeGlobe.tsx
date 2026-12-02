@@ -12,7 +12,7 @@ import type { FeatureCollection, Geometry } from 'geojson'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import countriesTopo from 'world-atlas/countries-110m.json'
 import landTopo from 'world-atlas/land-110m.json'
-import { dotMesh, sampleLandDots } from '@/features/offices/landDots'
+import { dotMesh, sampleLandDots, type DotSample } from '@/features/offices/landDots'
 import '@/features/offices/office-globe.css'
 
 export interface GlobePlace {
@@ -39,6 +39,26 @@ const BLUE = '#2b3fa0'
 
 /** Lattice points over the whole sphere; about 1.2 degrees apart. */
 const DOT_COUNT = 30000
+let cachedDots: { countries: string; dots: DotSample } | undefined
+
+function landDotsFor(places: readonly GlobePlace[]): DotSample {
+  const officeCountries = new Set(places.map(p => p.country))
+  const countriesKey = JSON.stringify([...officeCountries].sort())
+  if (cachedDots?.countries === countriesKey) return cachedDots.dots
+
+  const topo = countriesTopo as unknown as Topology<{ countries: GeometryCollection<{ name: string }> }>
+  const countries = feature(topo, topo.objects.countries) as FeatureCollection<Geometry, { name: string }>
+  const land = landTopo as unknown as Topology<{ land: GeometryCollection }>
+  const landShapes = (feature(land, land.objects.land) as FeatureCollection<Geometry>).features
+  const dots = sampleLandDots(
+    { type: 'FeatureCollection', features: landShapes },
+    { type: 'FeatureCollection', features: countries.features.filter(f => officeCountries.has(f.properties.name)) },
+    DOT_COUNT,
+  )
+  // A failed 2D context returns no points; allow a later mount to retry.
+  if (dots.land.length || dots.office.length) cachedDots = { countries: countriesKey, dots }
+  return dots
+}
 
 interface Arc {
   startLat: number
@@ -70,26 +90,19 @@ export function OfficeGlobe({ places, focus, label, className }: OfficeGlobeProp
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
-    const probe = document.createElement('canvas')
-    if (!probe.getContext('webgl2') && !probe.getContext('webgl')) {
+    let renderer: WebGLRenderer
+    try {
+      renderer = new WebGLRenderer({ antialias: true, alpha: true })
+    } catch {
       host.dataset.fallback = ''
       return
     }
+    delete host.dataset.fallback
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const topo = countriesTopo as unknown as Topology<{ countries: GeometryCollection<{ name: string }> }>
-    const countries = feature(topo, topo.objects.countries) as FeatureCollection<Geometry, { name: string }>
-    const officeCountries = new Set(places.map(p => p.country))
-    const land = landTopo as unknown as Topology<{ land: GeometryCollection }>
-    const landShapes = (feature(land, land.objects.land) as FeatureCollection<Geometry>).features
     // Land as flat white dots on one even grid (no gaps along borders); the office countries' dots solid white.
-    const dots = sampleLandDots(
-      { type: 'FeatureCollection', features: landShapes },
-      { type: 'FeatureCollection', features: countries.features.filter(f => officeCountries.has(f.properties.name)) },
-      DOT_COUNT,
-    )
+    const dots = landDotsFor(places)
 
-    const renderer = new WebGLRenderer({ antialias: true, alpha: true })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.domElement.setAttribute('aria-hidden', 'true')
     const labels = new CSS2DRenderer()
@@ -115,6 +128,8 @@ export function OfficeGlobe({ places, focus, label, className }: OfficeGlobeProp
       .htmlElementsData([...places])
       .htmlElement(d => labelElement(d as GlobePlace))
       .htmlAltitude(0.02)
+    // three-globe has its own animation loop in addition to our rendering loop.
+    globe.pauseAnimation()
     const place = (p: { lat: number; lng: number }) => globe.getCoords(p.lat, p.lng, 0.003)
     const landDots = dotMesh(dots.land, place, 0.52, 0.45)
     const officeDots = dotMesh(dots.office, place, 0.58, 1)
@@ -162,40 +177,52 @@ export function OfficeGlobe({ places, focus, label, className }: OfficeGlobeProp
     }
 
     let frame = 0
-    let visible = true
+    let visible = false
     const start = performance.now()
     function draw(now: number) {
-      const t = (now - start) / 1000
+      frame = 0
+      const t = reduced ? 0 : (now - start) / 1000
       // a slow sway round Europe, eased towards the pointer; never a full turn, so the offices stay in view
       aim(Math.sin(t * 0.18) * 9 + pointerX * 10, Math.sin(t * 0.13) * 2 - pointerY * 6)
       globe.setPointOfView(camera)
       renderer.render(scene, camera)
       labels.render(scene, camera)
-      if (visible && !reduced) frame = requestAnimationFrame(draw)
+      if (!reduced) frame = requestAnimationFrame(draw)
+    }
+
+    function updateAnimation() {
+      if (visible && !document.hidden) {
+        if (!reduced) globe.resumeAnimation()
+        if (!frame) frame = requestAnimationFrame(draw)
+      } else {
+        globe.pauseAnimation()
+        cancelAnimationFrame(frame)
+        frame = 0
+      }
     }
 
     const ro = new ResizeObserver(() => {
       resize()
-      if (reduced) draw(start)
+      if (reduced && visible && !document.hidden && !frame) frame = requestAnimationFrame(draw)
     })
     ro.observe(host)
     resize()
 
     const io = new IntersectionObserver(([entry]) => {
       if (!entry) return
-      const was = visible
       visible = entry.isIntersecting
-      if (visible && !was && !reduced) frame = requestAnimationFrame(draw)
+      updateAnimation()
     })
     io.observe(host)
+    document.addEventListener('visibilitychange', updateAnimation)
     if (!reduced) host.addEventListener('pointermove', onPointer)
-    frame = requestAnimationFrame(draw)
     host.dataset.ready = ''
 
     return () => {
       cancelAnimationFrame(frame)
       ro.disconnect()
       io.disconnect()
+      document.removeEventListener('visibilitychange', updateAnimation)
       host.removeEventListener('pointermove', onPointer)
       for (const m of [landDots, officeDots]) {
         m.geometry.dispose()

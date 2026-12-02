@@ -1,149 +1,179 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { BellRing, X } from 'lucide-react'
-import { Link } from 'react-router'
-import { routes } from '@/shared/config/routes'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { getMe } from '@/shared/api/auth'
+import {
+  getNotificationPreferences,
+  getUnreadNotificationCount,
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  updateNotificationPreferences,
+} from '@/shared/api/notifications'
+import type {
+  NotificationListParams,
+  NotificationPreferences,
+} from '@/shared/api/contracts/notifications'
+import { queryKeys } from '@/shared/api/queryKeys'
 
-export interface NotificationItem {
-  id: string
-  title: string
-  description: string
-  createdAt: string
-  read: boolean
-  postId?: number
-}
-
-export interface NotificationPreferences {
-  comments: boolean
-  milestones: boolean
-}
-
-const sampleNotifications = [
-  ['Your post received a new comment', 'colleague_two replied to your accessibility discussion.', 3],
-  ['Your post reached 10 upvotes', '“How do you test accessibility?” reached an upvote milestone.', 3],
-  ['Your post received a new comment', 'colleague_four added a thought to your VS Code extensions post.', 4],
-  ['Your post reached 10 upvotes', '“Share your favourite VS Code extensions” reached an upvote milestone.', 4],
-  ['Your post received a new comment', 'colleague_five replied to your discussion in l/backend.', 5],
-  ['Your post received a new comment', 'colleague_six joined the conversation about accessibility.', 3],
-  ['Your post reached 10 upvotes', '“Which test runner for a new React project?” reached an upvote milestone.', 1],
-] as const
+export type { NotificationItem, NotificationPreferences } from '@/shared/api/contracts/notifications'
 
 interface NotificationContextValue {
-  notifications: NotificationItem[]
-  unreadCount: number
+  authenticated: boolean
+  userId: number | null
+  userLoading: boolean
+  unreadCount: number | undefined
+  unreadLoading: boolean
+  unreadError: string | null
   preferences: NotificationPreferences
-  markRead: (id: string) => void
-  markAllRead: () => void
+  preferencesLoading: boolean
+  preferencesSaving: boolean
+  preferencesLoadError: string | null
+  preferencesSaveError: string | null
+  retryPreferences: () => Promise<void>
+  actionError: string | null
+  markRead: (id: number) => Promise<void>
+  markAllRead: () => Promise<void>
   setPreference: (key: keyof NotificationPreferences, enabled: boolean) => void
-  receiveNotification: (notification: Omit<NotificationItem, 'id' | 'createdAt' | 'read'>) => void
 }
 
+const DEFAULT_PREFERENCES: NotificationPreferences = { comments: true, milestones: true }
 const NotificationContext = createContext<NotificationContextValue | null>(null)
 
-function seedNotifications(): NotificationItem[] {
-  const now = Date.now()
-  const minutesAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
-  return [
-    {
-      id: 'seed-comment-1',
-      title: 'New comment on your post',
-      description: 'colleague_one commented on “How do you test accessibility?”',
-      createdAt: minutesAgo(8),
-      read: false,
-      postId: 3,
-    },
-    {
-      id: 'seed-milestone-1',
-      title: 'Your post reached 10 upvotes',
-      description: '“How do you test accessibility?” reached an upvote milestone.',
-      createdAt: minutesAgo(75),
-      read: false,
-      postId: 3,
-    },
-    ...sampleNotifications.map(([title, description, postId], index) => ({
-      id: `seed-sample-${index}`,
-      title,
-      description,
-      createdAt: minutesAgo(60 * (index + 3)),
-      read: true,
-      postId,
-    })),
-    {
-      id: 'seed-comment-2',
-      title: 'New comment on your post',
-      description: 'colleague_two replied to your discussion in l/backend.',
-      createdAt: minutesAgo(60 * 26),
-      read: true,
-      postId: 5,
-    },
-  ]
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : 'Something went wrong. Please try again.'
 }
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
-  const [notifications, setNotifications] = useState(seedNotifications)
-  const [preferences, setPreferences] = useState<NotificationPreferences>({ comments: true, milestones: true })
-  const [toast, setToast] = useState<NotificationItem | null>(null)
-  const unreadCount = notifications.filter(notification => !notification.read).length
-
+  const queryClient = useQueryClient()
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [notificationToast, setNotificationToast] = useState<{ id: number; userId: number; count: number } | null>(null)
+  const previousUnread = useRef<{ userId: number; count: number } | null>(null)
+  const me = useQuery({ queryKey: queryKeys.me, queryFn: getMe })
+  const authenticated = me.data != null
+  const userId = me.data?.id ?? null
+  const unread = useQuery({
+    queryKey: queryKeys.notifications.unreadCount(userId),
+    queryFn: getUnreadNotificationCount,
+    enabled: authenticated,
+    refetchInterval: 30_000,
+  })
   useEffect(() => {
-    if (!toast) return
-    const timeout = window.setTimeout(() => setToast(null), 6000)
+    const count = unread.data?.count
+    if (!authenticated || userId === null || count === undefined) {
+      previousUnread.current = null
+      return
+    }
+
+    const previous = previousUnread.current
+    previousUnread.current = { userId, count }
+    if (previous && previous.userId === userId && count > previous.count) {
+      setNotificationToast({ id: Date.now(), userId, count: count - previous.count })
+      // New notifications arrived: a list on screen refetches now; a list not on screen only goes stale.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications.lists(userId) })
+    }
+  }, [authenticated, queryClient, unread.data?.count, userId])
+  useEffect(() => {
+    if (!notificationToast) return
+    const timeout = window.setTimeout(() => setNotificationToast(null), 6_000)
     return () => window.clearTimeout(timeout)
-  }, [toast])
+  }, [notificationToast])
+  const preferences = useQuery({
+    queryKey: queryKeys.notifications.preferences(userId),
+    queryFn: getNotificationPreferences,
+    enabled: authenticated,
+  })
+
+  const refreshNotifications = (forUserId: number | null) => Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.notifications.lists(forUserId) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.notifications.unreadCount(forUserId) }),
+  ])
+  const readOne = useMutation({
+    mutationFn: ({ id }: { id: number; userId: number | null }) => markNotificationRead(id),
+    onSuccess: (_data, variables) => refreshNotifications(variables.userId),
+  })
+  const readAll = useMutation({
+    mutationFn: (_variables: { userId: number | null }) => markAllNotificationsRead(),
+    onSuccess: (_data, variables) => refreshNotifications(variables.userId),
+  })
+  const savePreferences = useMutation({
+    mutationFn: ({ preferences: next }: { userId: number | null; preferences: NotificationPreferences }) =>
+      updateNotificationPreferences(next),
+    onSuccess: async (saved, variables) => {
+      const key = queryKeys.notifications.preferences(variables.userId)
+      queryClient.setQueryData(key, saved)
+      await queryClient.invalidateQueries({ queryKey: key })
+    },
+  })
+
+  async function markRead(id: number) {
+    setActionError(null)
+    try {
+      await readOne.mutateAsync({ id, userId })
+    } catch (error) {
+      setActionError(messageOf(error))
+      throw error
+    }
+  }
+
+  async function markAllRead() {
+    setActionError(null)
+    try {
+      await readAll.mutateAsync({ userId })
+    } catch (error) {
+      setActionError(messageOf(error))
+      throw error
+    }
+  }
 
   const value: NotificationContextValue = {
-    notifications,
-    unreadCount,
-    preferences,
-    markRead: id => setNotifications(current => current.map(notification => (
-      notification.id === id ? { ...notification, read: true } : notification
-    ))),
-    markAllRead: () => setNotifications(current => current.map(notification => ({ ...notification, read: true }))),
-    setPreference: (key, enabled) => setPreferences(current => ({ ...current, [key]: enabled })),
-    receiveNotification: notification => {
-      const received: NotificationItem = {
-        ...notification,
-        id: `demo-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-        createdAt: new Date().toISOString(),
-        read: false,
-      }
-      setNotifications(current => [received, ...current])
-      setToast(received)
+    authenticated,
+    userId,
+    userLoading: me.isPending,
+    unreadCount: authenticated ? unread.data?.count : undefined,
+    unreadLoading: me.isPending || (authenticated && unread.isPending),
+    unreadError: authenticated && unread.isError ? messageOf(unread.error) : null,
+    preferences: preferences.data ?? DEFAULT_PREFERENCES,
+    preferencesLoading: me.isPending || (authenticated && preferences.isFetching),
+    preferencesSaving: savePreferences.isPending,
+    preferencesLoadError: preferences.isError ? messageOf(preferences.error) : null,
+    preferencesSaveError: savePreferences.error ? messageOf(savePreferences.error) : null,
+    retryPreferences: async () => {
+      await preferences.refetch()
+    },
+    actionError,
+    markRead,
+    markAllRead,
+    setPreference: (key, enabled) => {
+      savePreferences.mutate({
+        userId,
+        preferences: { ...(preferences.data ?? DEFAULT_PREFERENCES), [key]: enabled },
+      })
     },
   }
 
   return (
     <NotificationContext.Provider value={value}>
       {children}
-      {toast && (
-        <aside
+      {authenticated && notificationToast?.userId === userId && (
+        <div
+          key={notificationToast.id}
           role="status"
           aria-live="polite"
-          className="fixed right-4 bottom-4 z-[60] w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line bg-bg shadow-[0_16px_40px_-16px_rgb(20_24_51/0.35)]"
+          aria-atomic="true"
+          className="fixed right-4 top-20 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-4 rounded-lg border border-line bg-bg px-4 py-3 text-small text-ink shadow-lg"
         >
-          <div className="flex items-start gap-3 p-4">
-            <BellRing className="mt-0.5 size-5 flex-none text-accent" aria-hidden="true" />
-            <Link
-              to={toast.postId ? routes.post(toast.postId) : routes.notifications}
-              onClick={() => {
-                setNotifications(current => current.map(item => item.id === toast.id ? { ...item, read: true } : item))
-                setToast(null)
-              }}
-              className="min-w-0 flex-1"
-            >
-              <span className="block text-small font-semibold text-ink">{toast.title}</span>
-              <span className="mt-1 block text-label text-muted">{toast.description}</span>
-            </Link>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              aria-label="Dismiss notification"
-              className="grid size-7 flex-none cursor-pointer place-items-center rounded-sm text-muted hover:bg-surface hover:text-ink"
-            >
-              <X className="size-4" aria-hidden="true" />
-            </button>
-          </div>
-          <div className="h-1 bg-accent" />
-        </aside>
+          <span>
+            You have {notificationToast.count} new {notificationToast.count === 1 ? 'notification' : 'notifications'}
+          </span>
+          <button
+            type="button"
+            aria-label="Dismiss notification message"
+            className="cursor-pointer text-muted hover:text-ink"
+            onClick={() => setNotificationToast(null)}
+          >
+            ×
+          </button>
+        </div>
       )}
     </NotificationContext.Provider>
   )
@@ -154,4 +184,14 @@ export function useNotifications(): NotificationContextValue {
   const context = useContext(NotificationContext)
   if (!context) throw new Error('useNotifications must be used within NotificationProvider')
   return context
+}
+
+// oxlint-disable-next-line react/only-export-components
+export function useNotificationList(params: NotificationListParams) {
+  const { authenticated, userId } = useNotifications()
+  return useQuery({
+    queryKey: queryKeys.notifications.list(userId, params),
+    queryFn: () => listNotifications(params),
+    enabled: authenticated,
+  })
 }

@@ -49,6 +49,9 @@ describe('PublicProfilePage', () => {
     const html = render()
     expect(html).toContain('Ana Jovanovic')
     expect(html).toContain('u/ana')
+    expect(html).toContain('<title>u/ana | Levddit</title>')
+    expect(html).toContain('property="og:type" content="profile"')
+    expect(html).toContain('View u/ana&#x27;s public profile and posts on Levddit.')
   })
 
   it('shows karma next to the username, asked for by the address\'s username', () => {
@@ -91,6 +94,7 @@ describe('PublicProfilePage', () => {
     query.result = { isPending: true }
     const html = render('Ana')
     expect(html).toContain('aria-label="Loading profile"')
+    expect(html).toContain('<title>Public profile | Levddit</title>')
     expect(html).toContain('aria-label="Loading posts"')
     expect(query.postKeys).toEqual([['posts', 'list', { communityId: undefined, authorUsername: 'Ana', page: 0, size: 20 }]])
   })
@@ -104,6 +108,7 @@ describe('PublicProfilePage', () => {
     query.result = { error: new ApiError({ status: 404, title: 'Not Found' }) }
     const html = render()
     expect(html).toContain('This user is unavailable')
+    expect(html).toContain('<meta name="robots" content="noindex, follow"/>')
     expect(html).toContain('href="/"')
   })
 
@@ -112,6 +117,7 @@ describe('PublicProfilePage', () => {
     const html = render()
     expect(html).toContain('Couldn&#x27;t load this profile')
     expect(html).toContain('Try again')
+    expect(html).not.toContain('name="robots"')
   })
 
   it('uses a separate query key for each user', () => {

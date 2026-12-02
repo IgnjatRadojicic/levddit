@@ -99,7 +99,12 @@
 @theme {
   /* the offices album: the running clock under the current tab */
   --animate-album-run: album-run 3s linear forwards;
+  --animate-notification-in: notification-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
   @keyframes album-run { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes notification-in {
+    from { opacity: 0; transform: translateY(-0.5rem) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
 }
 
 /* Nav states (Nav.tsx). sheet: the phone menu is open. sheet-expanded: an accordion item inside it is open.
@@ -217,6 +222,48 @@
   --ease: cubic-bezier(.2, .8, .2, 1);
   --dur: 180ms;
 }
+/* Dark by default, including when scripts or browser storage are unavailable. */
+:root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --p-bg: #191e30;
+  --p-surface: #242c42;
+  --p-canvas: #101522;
+  --p-ink: #d5d9e5;
+  --p-muted: #adb7d0;
+  --p-accent: #9aaeff;
+  --p-accent-ink: #151d42;
+  --p-action: #a5b4ff;
+  --p-action-ink: #151d42;
+  --notification-read-bg: var(--bg);
+  --notification-unread-bg: color-mix(in oklab, var(--accent) 5%, var(--bg));
+  --p-inv-bg: #1b2863;
+  --p-inv-surface: #293979;
+  --p-inv-ink: #d5d9e5;
+  --p-inv-muted: #c7d0f3;
+  --p-inv-accent: #ffffff;
+  --p-inv-accent-ink: #1b2863;
+  --p-inv-action: #ffffff;
+  --p-inv-action-ink: #1b2863;
+  --danger: #ffaba4;
+  --danger-ink: #32100e;
+  --danger-surface: #3d242b;
+  --ground-bg: #303448;
+}
+:root:not([data-theme="light"]) .ground-brand {
+  --bg: #293979;
+  --surface: #354689;
+  --ink: #d5d9e5;
+  --muted: #d4dcf8;
+  --card: var(--surface);
+  --action: #ffffff;
+  --action-ink: #293979;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="light"] {
+  --notification-read-bg: color-mix(in oklab, var(--accent) 5%, var(--bg));
+  --notification-unread-bg: var(--bg);
+}
+
 html[data-radius="soft"]  { --r-sm: 8px; --r-md: 12px; --r-lg: 20px; --r-btn: 8px; }
 html[data-radius="round"] { --r-sm: 10px; --r-md: 16px; --r-lg: 24px; --r-btn: 999px; }
 
@@ -267,5 +314,7 @@ html[data-radius="round"] { --r-sm: 10px; --r-md: 16px; --r-lg: 24px; --r-btn: 9
 .ground-inverse { background: var(--bg); color: var(--ink); }
   /* the Levi9-blue band */
   .ground-brand { --bg: var(--p-accent); --surface: color-mix(in oklab, var(--p-accent) 88%, var(--p-accent-ink)); --ink: var(--p-accent-ink); --muted: color-mix(in oklab, var(--p-accent-ink) 82%, var(--p-accent)); --card: var(--surface); --action: var(--p-accent-ink); --action-ink: var(--p-accent); background: var(--bg); color: var(--ink); }
+  /* Brand sections need a contrasting accent for keyboard focus in either theme. */
+  .ground-brand { --accent: var(--action); --accent-ink: var(--action-ink); }
   .ground-brand { --line: color-mix(in oklab, var(--ink) 16%, transparent); --line-strong: color-mix(in oklab, var(--ink) 30%, transparent); }
 }

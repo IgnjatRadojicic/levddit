@@ -8,6 +8,11 @@ spring:
     aws:
       secretsmanager:
         enabled: false
+      sqs:
+        # Never create a missing queue: Terraform owns it, together with its dead-letter queue. A wrong name or
+        # region fails at startup instead of quietly reading an empty queue that has no dead-letter queue.
+        # On AWS the region comes from SPRING_CLOUD_AWS_REGION_STATIC and the task role signs the requests.
+        queue-not-found-strategy: fail
   datasource:
     hikari:
       schema: notification
@@ -35,3 +40,15 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+app:
+  notifications:
+    queue-name: ${NOTIFICATION_QUEUE_NAME:levddit-notifications}   # Terraform sets it on AWS, compose locally
+  email:
+    sender: ${NOTIFICATION_SENDER_EMAIL:levddit@gmail.com}   # Terraform sets it on AWS; the only address SES lets us send from
+    # Optional display name in the From header ("levddit <address>"). Off until a real send confirms Terraform's
+    # ses:FromAddress condition accepts a From with a display name.
+    sender-name: ${NOTIFICATION_SENDER_NAME:}
+  public-url: ${APP_PUBLIC_URL}   # the site, for links and the logo in emails; Terraform sets it on AWS
+  auth-service:
+    url: ${AUTH_SERVICE_URL}   # required: auth-service's internal address (email lookups); the dev profile falls back to localhost

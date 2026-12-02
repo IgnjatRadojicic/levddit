@@ -8,6 +8,7 @@ import { PostImages, PostMeta, ShareButton } from '@/features/posts/PostParts'
 import { PostVote } from '@/features/posts/PostVote'
 import { isApiError } from '@/shared/api/errors'
 import { routes } from '@/shared/config/routes'
+import { PageMetadata } from '@/shared/seo/PageMetadata'
 
 /** `/posts/:id`: one post in full, then its comments. Anyone may read it; voting asks for a login. */
 export function PostPage() {
@@ -33,6 +34,7 @@ function PostView({ postId }: { postId: number }) {
   if (isPending) {
     return (
       <div aria-busy="true" aria-label="Loading post" className="grid gap-4 rounded-lg border border-line bg-bg p-card-pad">
+        <PageMetadata title="Post" description="Read posts and join discussions on Levddit." type="article" />
         <span className="h-3 w-48 max-w-full animate-pulse rounded-sm bg-surface" />
         <span className="h-7 w-3/4 animate-pulse rounded-sm bg-surface" />
         <span className="grid gap-2">
@@ -48,6 +50,7 @@ function PostView({ postId }: { postId: number }) {
     if (isApiError(error) && error.status === 404) return <PostGone />
     return (
       <div className="rounded-lg border border-line bg-bg px-card-pad py-10 text-center">
+        <PageMetadata title="Post" description="Read posts and join discussions on Levddit." type="article" />
         <h1 className="text-h3">Couldn't load this post</h1>
         <p className="mt-2 text-small text-muted">Check your connection and try again.</p>
         <button type="button" onClick={() => void refetch()} className="mt-4 cursor-pointer text-small font-medium text-accent underline underline-offset-2">
@@ -60,6 +63,12 @@ function PostView({ postId }: { postId: number }) {
   return (
     // The post and its comments on one white surface, split only by a hairline.
     <div className="grid gap-6 rounded-lg border border-line bg-bg p-card-pad">
+      <PageMetadata
+        title={post.communityName ? `${post.title} - l/${post.communityName}` : post.title}
+        description={post.content?.trim() || `Read ${post.title} on Levddit.`}
+        path={routes.post(post.id)}
+        type="article"
+      />
       <article aria-labelledby="post-title" className="grid gap-4">
         <header className="grid gap-2">
           <PostMeta post={post} />
@@ -96,6 +105,8 @@ function PostView({ postId }: { postId: number }) {
 function PostGone() {
   return (
     <div className="rounded-lg border border-line bg-bg px-card-pad py-10 text-center">
+      <PageMetadata title="Post unavailable" description="This post is unavailable on Levddit." type="article" />
+      <meta name="robots" content="noindex, follow" />
       <h1 className="text-h3">This post is gone</h1>
       <p className="mt-2 text-small text-muted">It was removed, or the link is mistyped.</p>
       <Link to={routes.home} className="mt-4 inline-block text-small font-medium text-accent underline underline-offset-2">

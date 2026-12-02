@@ -1,5 +1,6 @@
 package com.levi9.reddit.auth;
 
+import com.levi9.reddit.auth.config.NotificationQueueProperties;
 import com.levi9.reddit.auth.dto.RegisterDTO;
 import com.levi9.reddit.auth.entity.User;
 import com.levi9.reddit.auth.entity.UserRole;
@@ -14,7 +15,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import software.amazon.awssdk.services.sqs.SqsClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -30,7 +35,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Register, against real Postgres, following the agreed rules (workspace DECISIONS.md, 2026-11-18):
  * a new account is a USER and gets no tokens (the frontend logs in next); a taken username may be named; a taken email
- * must never be named. Each call commits, and results are read back from the database.
+ * must never be named. Each call commits, and results are read back from the database. A public registration, and
+ * only that, is reported on the notification queue (Moto) for the welcome email.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -49,9 +55,48 @@ class AuthServiceRegisterTests {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private SqsClient sqs;
+
+    @Autowired
+    private NotificationQueueProperties queueProperties;
+
+    @Autowired
+    private JsonMapper json;
+
+    private NotificationQueue queue;
+
     @BeforeEach
     void cleanTables() {
         jdbc.execute("TRUNCATE oauth2_authorization, users RESTART IDENTITY CASCADE");
+        queue = new NotificationQueue(sqs, queueProperties, json);
+        queue.clear();
+    }
+
+    @Test
+    void aRegistrationIsReportedForTheWelcomeEmail() {
+        User created = auth.register(request("welcome_ana", "ana@example.test"));
+
+        JsonNode payload = queue.awaitEvent("USER_REGISTERED", "welcome_ana").get("payload");
+        assertThat(payload.get("userId").asLong()).isEqualTo(created.getId());
+        assertThat(payload.propertyNames()).containsExactlyInAnyOrder("userId", "username"); // never the email
+    }
+
+    @Test
+    void aRejectedRegistrationIsNotReported() {
+        auth.register(request("taken", "first@example.test"));
+        queue.awaitEvent("USER_REGISTERED", "taken");
+
+        assertThatThrownBy(() -> auth.register(request("TAKEN", "second@example.test")))
+                .isInstanceOf(ConflictException.class);
+        queue.assertNoEvent("USER_REGISTERED", "TAKEN", Duration.ofSeconds(2));
+    }
+
+    @Test
+    void anAccountCreatedByAnAdminIsNotReported() {
+        auth.createByAdmin(request("made_by_admin", "made@example.test"), UserRole.USER);
+
+        queue.assertNoEvent("USER_REGISTERED", "made_by_admin", Duration.ofSeconds(2));
     }
 
     @Test
