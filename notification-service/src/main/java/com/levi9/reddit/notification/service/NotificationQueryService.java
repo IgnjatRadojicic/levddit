@@ -6,14 +6,14 @@ import com.levi9.reddit.notification.dto.PageDTO;
 import com.levi9.reddit.notification.dto.UnreadCountDTO;
 import com.levi9.reddit.notification.dto.UpdateNotificationPreferencesRequest;
 import com.levi9.reddit.notification.entity.NotificationType;
+import com.levi9.reddit.notification.exception.ErrorType;
+import com.levi9.reddit.notification.exception.NotFoundException;
 import com.levi9.reddit.notification.repository.NotificationRepository;
 import com.levi9.reddit.notification.repository.StoredNotification;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -38,7 +38,7 @@ public class NotificationQueryService {
     @Transactional
     public void markRead(long userId, long notificationId) {
         if (!notifications.markRead(userId, notificationId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Notification not found");
+            throw new NotFoundException(ErrorType.NOTIFICATION_NOT_FOUND, "Notification not found");
         }
     }
 

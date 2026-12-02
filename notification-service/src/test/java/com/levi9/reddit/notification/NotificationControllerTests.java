@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -71,7 +72,12 @@ class NotificationControllerTests {
                 .andExpect(jsonPath("$.count").value(1));
         mvc.perform(patch("/api/notifications/{id}/read", others)
                         .with(jwt().jwt(token -> token.subject(Long.toString(USER)))))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.detail").value("Notification not found"))
+                .andExpect(jsonPath("$.errorType").value("NOTIFICATION_NOT_FOUND"));
         mvc.perform(patch("/api/notifications/{id}/read", own)
                         .with(jwt().jwt(token -> token.subject(Long.toString(USER)))))
                 .andExpect(status().isNoContent());
@@ -131,7 +137,13 @@ class NotificationControllerTests {
                         .content("""
                                 {"comments":true}
                                 """))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Bad Request"))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value("Request validation failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("milestones"))
+                .andExpect(jsonPath("$.errors[0].message").isNotEmpty());
     }
 
     @Test
@@ -139,7 +151,13 @@ class NotificationControllerTests {
         mvc.perform(get("/api/notifications")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/notifications").param("page", "-1")
                         .with(jwt().jwt(token -> token.subject(Long.toString(USER)))))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Bad Request"))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value("Request validation failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("page"))
+                .andExpect(jsonPath("$.errors[0].message").isNotEmpty());
         mvc.perform(get("/api/notifications").param("size", "101")
                         .with(jwt().jwt(token -> token.subject(Long.toString(USER)))))
                 .andExpect(status().isBadRequest());
