@@ -3,7 +3,6 @@ package com.levi9.reddit.post.service;
 import com.levi9.reddit.post.dto.CreatePostDTO;
 import com.levi9.reddit.post.dto.PostDTO;
 import com.levi9.reddit.post.entity.Actor;
-import com.levi9.reddit.post.entity.ImageUpload;
 import com.levi9.reddit.post.entity.Post;
 import com.levi9.reddit.post.exception.CommunityUnavailableException;
 import com.levi9.reddit.post.repository.CommunityPostBarrierRepository;
@@ -39,10 +38,10 @@ class NewPostWriter {
      * S3 is not part of the database transaction, so files uploaded here are deleted again if it rolls back.
      *
      * @param communityName the community's name as community-service gave it, kept on the post
-     * @param uploads       already checked images, in the order the client sent them; may be empty
+     * @param uploads       sanitized images, in the order the client sent them; may be empty
      */
     @Transactional
-    public PostDTO write(CreatePostDTO request, String communityName, List<ImageUpload> uploads, Actor actor) {
+    public PostDTO write(CreatePostDTO request, String communityName, List<SanitizedImage> uploads, Actor actor) {
         // Shutdown locks this same row while it closes the community and removes its posts. A create that got
         // past the HTTP checks before the shutdown must not insert after it: the lock makes one of them wait,
         // and the row read below then either sees an open barrier (create first) or a closed one (shutdown first).
@@ -57,9 +56,9 @@ class NewPostWriter {
         Post post = new Post(request.title(), request.content(), actor.id(), actor.username(),
                 request.communityId(), communityName);
         List<String> storedKeys = uploads.isEmpty() ? List.of() : deleteOnRollback();
-        for (ImageUpload upload : uploads) {
+        for (SanitizedImage upload : uploads) {
             String key = "posts/" + UUID.randomUUID() + "." + upload.type().extension();
-            imageStorage.store(key, upload.content(), upload.type().contentType());
+            imageStorage.store(key, upload.original(), upload.type().contentType());
             storedKeys.add(key);
             String previewKey = ImageStorage.previewKey(key);
             imageStorage.store(previewKey, upload.preview(), upload.type().contentType());

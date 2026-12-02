@@ -58,7 +58,7 @@ public class PostCommandService {
         if (!communities.isMember(communityId, actor.id())) {
             throw new NotCommunityMemberException(communityId);
         }
-        List<ImageUpload> sanitized = imageSanitizer.sanitize(uploads);
+        List<SanitizedImage> sanitized = imageSanitizer.sanitize(uploads);
         return newPosts.write(request, communityName, sanitized, actor);
     }
 

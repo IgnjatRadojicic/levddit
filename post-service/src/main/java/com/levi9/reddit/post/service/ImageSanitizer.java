@@ -89,8 +89,8 @@ class ImageSanitizer {
      * @param uploads images that passed {@link ImageUpload#validate}
      * @return the same images, in the same order, re-encoded without metadata
      */
-    List<ImageUpload> sanitize(List<ImageUpload> uploads) {
-        List<ImageUpload> clean = new ArrayList<>(uploads.size());
+    List<SanitizedImage> sanitize(List<ImageUpload> uploads) {
+        List<SanitizedImage> clean = new ArrayList<>(uploads.size());
         for (int i = 0; i < uploads.size(); i++) {
             ImageUpload upload = uploads.get(i);
             clean.add(process(upload.content(), upload.type(), i + 1));
@@ -105,11 +105,11 @@ class ImageSanitizer {
      * @throws ImageDimensionsTooLargeException too many pixels, or too much memory to decode
      */
     byte[] reencode(byte[] content, ImageType type, int position) {
-        return process(content, type, position).content();
+        return process(content, type, position).original();
     }
 
     /** The original and preview share one guarded decode and orientation pass. */
-    ImageUpload process(byte[] content, ImageType type, int position) {
+    SanitizedImage process(byte[] content, ImageType type, int position) {
         acquirePermit();
         try {
             int orientation = orientationOf(content);
@@ -117,7 +117,7 @@ class ImageSanitizer {
             BufferedImage image = upright(decoded, orientation, type);
             byte[] original = encode(image, type, JPEG_QUALITY);
             byte[] preview = encode(preview(image, type), type, 0.8f);
-            return new ImageUpload(original, type, preview);
+            return new SanitizedImage(original, preview, type);
         } finally {
             permits.release();
         }

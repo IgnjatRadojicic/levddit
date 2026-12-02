@@ -69,13 +69,13 @@ class ImageSanitizerTest {
 
     @Test
     void preview_isBoundedWithoutUpscalingAndKeepsTransparency() {
-        ImageUpload large = sanitizer.process(TestImages.png(1920, 1200), ImageType.PNG, 1);
+        SanitizedImage large = sanitizer.process(TestImages.png(1920, 1200), ImageType.PNG, 1);
         BufferedImage preview = TestImages.decode(large.preview());
         assertThat(preview.getWidth()).isEqualTo(960);
         assertThat(preview.getHeight()).isEqualTo(600);
-        assertThat(TestImages.decode(large.content()).getWidth()).isEqualTo(1920);
+        assertThat(TestImages.decode(large.original()).getWidth()).isEqualTo(1920);
 
-        ImageUpload small = sanitizer.process(TestImages.pngWithTransparentCorner(4, 4), ImageType.PNG, 1);
+        SanitizedImage small = sanitizer.process(TestImages.pngWithTransparentCorner(4, 4), ImageType.PNG, 1);
         BufferedImage transparent = TestImages.decode(small.preview());
         assertThat(transparent.getWidth()).isEqualTo(4);
         assertThat(transparent.getHeight()).isEqualTo(4);
@@ -206,12 +206,12 @@ class ImageSanitizerTest {
 
     @Test
     void sanitize_keepsOrderAndTypes_andNamesTheFailingPosition() {
-        List<ImageUpload> clean = sanitizer.sanitize(List.of(
+        List<SanitizedImage> clean = sanitizer.sanitize(List.of(
                 new ImageUpload(TestImages.png(4, 4), ImageType.PNG),
                 new ImageUpload(TestImages.withExif(TestImages.jpeg(4, 4), 1), ImageType.JPEG)));
 
-        assertThat(clean).extracting(ImageUpload::type).containsExactly(ImageType.PNG, ImageType.JPEG);
-        assertThat(TestImages.contains(clean.get(1).content(), TestImages.CAMERA_MAKE)).isFalse();
+        assertThat(clean).extracting(SanitizedImage::type).containsExactly(ImageType.PNG, ImageType.JPEG);
+        assertThat(TestImages.contains(clean.get(1).original(), TestImages.CAMERA_MAKE)).isFalse();
 
         byte[] truncated = Arrays.copyOf(TestImages.png(64, 64), 40);
         assertThatThrownBy(() -> sanitizer.sanitize(List.of(

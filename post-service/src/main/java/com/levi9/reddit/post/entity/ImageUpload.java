@@ -12,12 +12,8 @@ import java.util.Objects;
  *
  * @param content the file's bytes as uploaded; re-encoded without metadata before storage
  * @param type    detected from the bytes, never from the client's declared Content-Type
- * @param preview sanitized preview after processing; null for an upload awaiting processing
  */
-public record ImageUpload(byte[] content, ImageType type, byte[] preview) {
-    public ImageUpload(byte[] content, ImageType type) {
-        this(content, type, null);
-    }
+public record ImageUpload(byte[] content, ImageType type) {
     /** Per image. Keep in line with {@code spring.servlet.multipart.max-file-size} in application.yml. */
     public static final long MAX_BYTES = 5L * 1024 * 1024;
 
