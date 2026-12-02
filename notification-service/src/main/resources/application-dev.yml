@@ -24,3 +24,7 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
+
+app:
+  email:
+    endpoint: ${APP_SES_ENDPOINT:http://localhost:5000}   # Moto, a fake SES; compose sets http://moto:5000
