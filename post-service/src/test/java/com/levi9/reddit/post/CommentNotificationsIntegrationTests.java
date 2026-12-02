@@ -83,6 +83,14 @@ class CommentNotificationsIntegrationTests {
     }
 
     @Test
+    void authorCommentOnOwnPostPublishesNothing() {
+        long postId = savePost();
+        CommentDTO created = commentService.create(postId, new CreateCommentDTO("Mine"), AUTHOR);
+
+        queue.assertNone("COMMENT_CREATED", created.id(), Duration.ofSeconds(2));
+    }
+
+    @Test
     void rolledBackCreatePublishesNothing() {
         long postId = savePost();
 

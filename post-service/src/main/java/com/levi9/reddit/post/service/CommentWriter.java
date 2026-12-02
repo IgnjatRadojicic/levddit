@@ -34,12 +34,15 @@ class CommentWriter {
         }
         Comment comment = comments.save(new Comment(postId, actor.id(), actor.username(), request.content()));
         post.updateCommentCount(post.getCommentCount() + 1);
-        // Report the fact even for a self-comment: notification-service owns the rule that skips it.
-        notifications.publishAfterCommit(
-                NotificationEventType.COMMENT_CREATED,
-                new NotificationPayload.CommentCreated(
-                        post.getId(), post.getAuthorId(), post.getTitle(),
-                        comment.getId(), actor.id(), actor.username()));
+        // Nobody is told about their own comment. post-service has both ids, so it decides here and sends nothing;
+        // notification-service doesn't check again (producers filter what their own data can decide).
+        if (!post.getAuthorId().equals(actor.id())) {
+            notifications.publishAfterCommit(
+                    NotificationEventType.COMMENT_CREATED,
+                    new NotificationPayload.CommentCreated(
+                            post.getId(), post.getAuthorId(), post.getTitle(),
+                            comment.getId(), actor.id(), actor.username()));
+        }
         return CommentMapper.toResponse(comment);
     }
 
