@@ -173,11 +173,23 @@ public class PostQueryService {
      * @throws ImageNotFoundException the post has no such image, or its file is missing from storage
      */
     public StoredImage getImage(Long postId, Long imageId) {
+        return getImage(postId, imageId, false);
+    }
+
+    public StoredImage getImagePreview(Long postId, Long imageId) {
+        return getImage(postId, imageId, true);
+    }
+
+    private StoredImage getImage(Long postId, Long imageId, boolean preview) {
         Post post = posts.findByIdAndRemovedAtIsNull(postId).orElseThrow(() -> new PostNotFoundException(postId));
         PostImage image = post.getImages().stream()
                 .filter(candidate -> candidate.getId().equals(imageId))
                 .findFirst()
                 .orElseThrow(() -> new ImageNotFoundException(postId, imageId));
+        if (preview) {
+            var storedPreview = imageStorage.load(ImageStorage.previewKey(image.getS3Key()));
+            if (storedPreview.isPresent()) return storedPreview.get();
+        }
         return imageStorage.load(image.getS3Key()).orElseThrow(() -> {
             // The database says the file exists: worth a look, but for the caller it's simply not there.
             log.warn("Image {} of post {} is missing from storage (key {})", imageId, postId, image.getS3Key());

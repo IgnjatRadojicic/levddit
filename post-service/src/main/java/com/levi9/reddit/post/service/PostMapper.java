@@ -32,7 +32,8 @@ final class PostMapper {
                 post.getCreatedAt(),
                 post.getUpdatedAt(),
                 post.getImages().stream()
-                        .map(image -> new PostImageDTO(image.getId(), imageUrl(post.getId(), image.getId())))
+                        .map(image -> new PostImageDTO(image.getId(), imageUrl(post.getId(), image.getId()),
+                                imageUrl(post.getId(), image.getId()) + "/preview"))
                         .toList(),
                 myVote);
     }

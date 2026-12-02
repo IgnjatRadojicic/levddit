@@ -8,6 +8,8 @@ export interface PostImage {
   id: number
   /** Relative, `/api/posts/{postId}/images/{id}`: post-service reads the file from the private bucket. Use as `<img src>`. */
   url: string
+  /** Smaller feed image; optional while older API responses remain cached. */
+  previewUrl?: string
 }
 
 /** `PostDTO.java` */
