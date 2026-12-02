@@ -86,6 +86,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 class GatewayBffTests {
+    private static final String ADMIN_PREFIX = adminPrefix();
+    private static String adminPrefix() {
+        try (var stream = GatewayBffTests.class.getResourceAsStream("/admin-api.properties")) {
+            var properties = new java.util.Properties();
+            properties.load(stream);
+            return properties.getProperty("app.admin-api-prefix");
+        } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+    }
+
     private static final String PUBLIC_URL = "http://localhost:3000";
     private static final Backend BACKEND = Backend.start();
     private String currentAdminToken;
@@ -242,7 +251,7 @@ class GatewayBffTests {
     @Test
     void anonymousAdminPathsAreConcealedAfterCsrfForEveryMethod() throws Exception {
         for (String method : List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")) {
-            for (String path : List.of("/api/admin-fe688886cb2275170b37ed4b5cdbad21", "/api/admin-fe688886cb2275170b37ed4b5cdbad21/", "/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/marko/ban", "/api/admin-fe688886cb2275170b37ed4b5cdbad21/unknown")) {
+            for (String path : List.of(ADMIN_PREFIX + "", ADMIN_PREFIX + "/", ADMIN_PREFIX + "/users/marko/ban", ADMIN_PREFIX + "/unknown")) {
                 mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                                 .request(org.springframework.http.HttpMethod.valueOf(method), path)
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer leaked"))
@@ -259,7 +268,7 @@ class GatewayBffTests {
     @Test
     void aNonAdminAccessTokenIsMaskedAndItsSessionIsKept() throws Exception {
         Session session = storedSessionWithCurrentToken("USER");
-        mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/marko/ban").cookie(sessionCookie(session)).with(csrfLikeTheBrowser()))
+        mvc.perform(post(ADMIN_PREFIX + "/users/marko/ban").cookie(sessionCookie(session)).with(csrfLikeTheBrowser()))
                 .andExpect(status().isNotFound());
         assertThat(sessions.findById(session.getId())).isNotNull();
         assertThat(BACKEND.authorizationByPath).isEmpty();
@@ -268,21 +277,21 @@ class GatewayBffTests {
     @Test
     void anAdminStillNeedsCsrfAndClientAuthorizationCannotOverrideTheCheckedToken() throws Exception {
         Session session = storedSessionWithCurrentToken("ADMIN");
-        mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/marko/ban").cookie(sessionCookie(session)))
+        mvc.perform(post(ADMIN_PREFIX + "/users/marko/ban").cookie(sessionCookie(session)))
                 .andExpect(status().isForbidden());
         assertThat(BACKEND.authorizationByPath).isEmpty();
-        mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/marko/ban").cookie(sessionCookie(session))
+        mvc.perform(post(ADMIN_PREFIX + "/users/marko/ban").cookie(sessionCookie(session))
                         .header(HttpHeaders.AUTHORIZATION, "Bearer leaked").with(csrfLikeTheBrowser()))
                 .andExpect(status().isOk());
-        assertThat(BACKEND.authorizationOf("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/marko/ban")).contains("Bearer " + currentAdminToken);
+        assertThat(BACKEND.authorizationOf(ADMIN_PREFIX + "/users/marko/ban")).contains("Bearer " + currentAdminToken);
     }
 
     @Test
     void aPromotionInTheRefreshedAccessTokenOpensTheMaskDespiteOldUserIdToken() throws Exception {
         Session session = storedSessionWithTokens("good-admin-refresh");
-        mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/marko/ban").cookie(sessionCookie(session)).with(csrfLikeTheBrowser()))
+        mvc.perform(post(ADMIN_PREFIX + "/users/marko/ban").cookie(sessionCookie(session)).with(csrfLikeTheBrowser()))
                 .andExpect(status().isOk());
-        assertThat(BACKEND.authorizationOf("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/marko/ban")).contains("Bearer " + Backend.ADMIN_TOKEN);
+        assertThat(BACKEND.authorizationOf(ADMIN_PREFIX + "/users/marko/ban")).contains("Bearer " + Backend.ADMIN_TOKEN);
     }
 
     @Test
@@ -292,21 +301,21 @@ class GatewayBffTests {
         session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
                 new SecurityContextImpl(admin));
         save(session);
-        mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/marko/ban").cookie(sessionCookie(session)).with(csrfLikeTheBrowser()))
+        mvc.perform(post(ADMIN_PREFIX + "/users/marko/ban").cookie(sessionCookie(session)).with(csrfLikeTheBrowser()))
                 .andExpect(status().isNotFound());
         assertThat(BACKEND.authorizationByPath).isEmpty();
     }
 
     @Test
     void missingExpiredAndRevokedSessionsAreConcealed() throws Exception {
-        mvc.perform(get("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").cookie(new Cookie("SESSION", "bm90LWEtc2Vzc2lvbg==")))
+        mvc.perform(get(ADMIN_PREFIX + "/users").cookie(new Cookie("SESSION", "bm90LWEtc2Vzc2lvbg==")))
                 .andExpect(status().isNotFound());
         Session expired = storedSessionWithCurrentToken("ADMIN");
         expired.setLastAccessedTime(Instant.now().minus(expired.getMaxInactiveInterval()).minusSeconds(60));
         save(expired);
-        mvc.perform(get("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").cookie(sessionCookie(expired))).andExpect(status().isNotFound());
+        mvc.perform(get(ADMIN_PREFIX + "/users").cookie(sessionCookie(expired))).andExpect(status().isNotFound());
         for (Session session : List.of(storedSessionWithTokens("revoked-refresh"), storedSession(null))) {
-            mvc.perform(get("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").cookie(sessionCookie(session))).andExpect(status().isNotFound());
+            mvc.perform(get(ADMIN_PREFIX + "/users").cookie(sessionCookie(session))).andExpect(status().isNotFound());
             assertThat(sessions.findById(session.getId())).isNull();
         }
         assertThat(BACKEND.authorizationByPath).isEmpty();
@@ -315,7 +324,7 @@ class GatewayBffTests {
     @Test
     void anAdminRefreshOutageKeepsTheSessionAndReturns503() throws Exception {
         Session session = storedSessionWithTokens("auth-error");
-        mvc.perform(get("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").cookie(sessionCookie(session)))
+        mvc.perform(get(ADMIN_PREFIX + "/users").cookie(sessionCookie(session)))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(header().string(HttpHeaders.RETRY_AFTER, "5"));
         assertThat(sessions.findById(session.getId())).isNotNull();
@@ -331,7 +340,7 @@ class GatewayBffTests {
             Session session = storedSession(new OAuth2AuthorizedClient(levddit(), "42",
                     new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, token,
                             Instant.now(), Instant.now().plusSeconds(900))));
-            mvc.perform(get("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").cookie(sessionCookie(session))).andExpect(status().isNotFound());
+            mvc.perform(get(ADMIN_PREFIX + "/users").cookie(sessionCookie(session))).andExpect(status().isNotFound());
         }
         assertThat(BACKEND.authorizationByPath).isEmpty();
     }
@@ -343,7 +352,7 @@ class GatewayBffTests {
             for (String accept : List.of("application/json", "text/html")) {
                 var missing = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/missing"))
                         .header("Accept", accept).build(), HttpResponse.BodyHandlers.ofString());
-                var masked = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/admin-fe688886cb2275170b37ed4b5cdbad21/users"))
+                var masked = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + ADMIN_PREFIX + "/users"))
                         .header("Accept", accept).build(), HttpResponse.BodyHandlers.ofString());
                 assertThat(masked.statusCode()).isEqualTo(404);
                 assertThat(missing.statusCode()).isEqualTo(404);
@@ -358,7 +367,7 @@ class GatewayBffTests {
                     var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
                     var maskedBody = mapper.readTree(masked.body());
                     var missingBody = mapper.readTree(missing.body());
-                    assertThat(maskedBody.get("path").asString()).isEqualTo("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users");
+                    assertThat(maskedBody.get("path").asString()).isEqualTo(ADMIN_PREFIX + "/users");
                     assertThat(maskedBody.propertyNames()).isEqualTo(missingBody.propertyNames());
                     assertThat(maskedBody.get("status")).isEqualTo(missingBody.get("status"));
                     assertThat(maskedBody.get("error")).isEqualTo(missingBody.get("error"));
@@ -377,7 +386,7 @@ class GatewayBffTests {
         for (String role : List.of("ANONYMOUS", "USER", "ADMIN")) {
             Session session = role.equals("ANONYMOUS") ? null : storedSessionWithCurrentToken(role);
             for (String method : List.of("POST", "PUT", "PATCH", "DELETE")) {
-                for (String path : List.of("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users", "/api/not-a-route")) {
+                for (String path : List.of(ADMIN_PREFIX + "/users", "/api/not-a-route")) {
                     var missing = org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                             .request(org.springframework.http.HttpMethod.valueOf(method), path);
                     if (session != null) missing.cookie(sessionCookie(session));
@@ -468,7 +477,7 @@ class GatewayBffTests {
                     assertThat(masked.headers().allValues(header)).as(path + ": " + header)
                             .isEqualTo(missing.headers().allValues(header));
                 }
-                assertThat(masked.body()).doesNotContain("/api/admin-fe688886cb2275170b37ed4b5cdbad21", "<script");
+                assertThat(masked.body()).doesNotContain(ADMIN_PREFIX + "", "<script");
             }
         }
         assertThat(BACKEND.authorizationByPath).isEmpty();
@@ -514,10 +523,10 @@ class GatewayBffTests {
 
     @Test
     void adminRoutesForUsersGoToAuthServiceWithTheToken() throws Exception {
-        mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/marko/ban").cookie(sessionCookie(storedSessionWithCurrentToken("ADMIN"))).with(csrfLikeTheBrowser()))
+        mvc.perform(post(ADMIN_PREFIX + "/users/marko/ban").cookie(sessionCookie(storedSessionWithCurrentToken("ADMIN"))).with(csrfLikeTheBrowser()))
                 .andExpect(status().isOk());
 
-        assertThat(BACKEND.authorizationOf("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/marko/ban"))
+        assertThat(BACKEND.authorizationOf(ADMIN_PREFIX + "/users/marko/ban"))
                 .contains("Bearer " + currentAdminToken);
     }
 

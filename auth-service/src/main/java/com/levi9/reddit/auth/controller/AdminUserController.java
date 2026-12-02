@@ -33,13 +33,13 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Admin-only user directory, ban and unban. Under {@code /api/admin-fe688886cb2275170b37ed4b5cdbad21/**}, the team's prefix for every admin route, so it is on the
+ * Admin-only user directory, ban and unban. Under {@code ${app.admin-api-prefix}/**}, the team's prefix for every admin route, so it is on the
  * resource server chain ({@code UserApiSecurityConfig}) and its admin-only URL rule: a bearer token from the gateway,
  * {@code roles} as {@code ROLE_*}, and the admin's user id from {@code sub}. {@code @PreAuthorize} checks the role a
  * second time, in case the URL rule is ever changed.
  */
 @RestController
-@RequestMapping("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users")
+@RequestMapping("${app.admin-api-prefix}/users")
 @PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
 public class AdminUserController {

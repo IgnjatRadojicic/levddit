@@ -4,6 +4,7 @@ WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
+COPY config/admin-api.properties /config/admin-api.properties
 RUN npm run build
 
 # Build stage: compile the jar with Maven. Dependencies are a separate layer so code changes don't re-download them.
@@ -12,6 +13,7 @@ WORKDIR /app
 COPY gateway/pom.xml .
 RUN mvn -q -B dependency:go-offline
 COPY gateway/src ./src
+COPY config/admin-api.properties /config/admin-api.properties
 COPY --from=admin-ui /frontend/dist-admin/ ./src/main/resources/admin-ui/
 RUN mvn -q -B package -DskipTests
 

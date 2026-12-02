@@ -86,7 +86,7 @@ picking up RDS password rotations.
   itself.
 
 ### Admin endpoint masking
-- Dedicated admin APIs use the stable demo prefix `/api/admin-fe688886cb2275170b37ed4b5cdbad21`.
+- Dedicated admin APIs use the stable demo prefix in `config/admin-api.properties`.
   The old `/api/admin` prefix has no route. This 128-bit random suffix is an obscurity layer, not a credential.
   CSRF runs first: protected writes without a valid token return `403`, just like writes to unknown API paths.
   With valid CSRF (or a safe method), anonymous callers and non-admins receive the gateway's normal `404`.
@@ -100,10 +100,13 @@ picking up RDS password rotations.
 - For local IDE/Maven runs, build the frontend first and set
   `ADMIN_UI_LOCATION=file:/absolute/path/to/frontend/dist-admin/` (include the trailing slash). Docker packages
   the build automatically: `docker compose build gateway frontend`. Building the gateway image directly now
-  uses the repository root: `docker build -f gateway/Dockerfile .`.
+  uses the repository root: `docker build -f gateway/Dockerfile .`. The auth-service and frontend images
+  also use the repository root (`-f auth-service/Dockerfile` / `-f frontend/Dockerfile`) so they can read
+  the shared configuration. Maven packages only `admin-api.properties` from `config/` into each backend JAR;
+  Spring loads it even when ECS overrides `SPRING_CONFIG_IMPORT` for Secrets Manager.
 - Demo Swagger/OpenAPI remains available wherever the `dev` profile is enabled and reveals the demo prefix.
   The checked-in prefix is also visible to repository readers. Before actual use, close documentation and
-  rotate the prefix in gateway routing/masking, auth-service mappings/security, frontend API code, and tests;
+  rotate `app.admin-api-prefix` in that file;
   rebuild and deploy these components together. Rotation does not replace server-side ADMIN authorization.
 - The gate resolves (and when necessary refreshes) the session's access token, validates its signature, issuer,
   timestamps and subject, and checks its `roles` claim. It does not use the login-time ID-token roles returned

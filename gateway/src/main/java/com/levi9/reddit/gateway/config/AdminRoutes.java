@@ -17,10 +17,10 @@ import static org.springframework.cloud.gateway.server.mvc.handler.HandlerFuncti
 @Configuration(proxyBeanMethods = false)
 class AdminRoutes {
     @Bean
-    RouterFunction<ServerResponse> adminUserRoutes(@Value("${AUTH_SERVICE_URL:http://localhost:8081}") String auth) {
+    RouterFunction<ServerResponse> adminUserRoutes(@Value("${AUTH_SERVICE_URL:http://localhost:8081}") String auth, @Value("${app.admin-api-prefix}") String prefix) {
         return route("admin-users")
-                .route(request -> request.path().equals("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users")
-                        || request.path().startsWith("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/"), http())
+                .route(request -> request.path().equals(prefix + "/users")
+                        || request.path().startsWith(prefix + "/users/"), http())
                 .before(uri(auth))
                 .before(removeRequestHeader("Authorization"))
                 .filter((request, next) -> {

@@ -43,7 +43,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(AdminUserController.class)
 @Import(UserApiSecurityConfig.class)
 class AdminUserControllerTest {
-    private static final String BAN_URL = "/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/reader/ban";
+    private static final String ADMIN_PREFIX = adminPrefix();
+    private static String adminPrefix() {
+        try (var stream = AdminUserControllerTest.class.getResourceAsStream("/admin-api.properties")) {
+            var properties = new java.util.Properties();
+            properties.load(stream);
+            return properties.getProperty("app.admin-api-prefix");
+        } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+    }
+
+    private static final String BAN_URL = ADMIN_PREFIX + "/users/reader/ban";
     private static final String BODY = "{\"reason\":\"spam\"}";
 
     @Autowired
@@ -68,7 +77,7 @@ class AdminUserControllerTest {
     void adminCreatesRegularUserWithoutCredentialsInResponse() throws Exception {
         var request = new RegisterDTO("new_user", "new@example.test", "long-demo-password", "New", "User");
         given(accounts.createByAdmin(request, UserRole.USER)).willReturn(new User(request.username(), request.email(), "private-hash", "New", "User"));
-        mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").with(admin()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post(ADMIN_PREFIX + "/users").with(admin()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"new_user\",\"email\":\"new@example.test\",\"password\":\"long-demo-password\",\"firstName\":\"New\",\"lastName\":\"User\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.username").value("new_user"))
@@ -82,7 +91,7 @@ class AdminUserControllerTest {
         var request = new RegisterDTO("new_user", "new@example.test", "long-demo-password", "New", "User");
         for (UserRole role : UserRole.values()) {
             given(accounts.createByAdmin(request, role)).willReturn(new User(request.username(), request.email(), "hash", "New", "User"));
-            mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").with(admin()).contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(post(ADMIN_PREFIX + "/users").with(admin()).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"username\":\"new_user\",\"email\":\"new@example.test\",\"password\":\"long-demo-password\",\"firstName\":\"New\",\"lastName\":\"User\",\"role\":\"" + role.name() + "\"}"))
                     .andExpect(status().isCreated());
             verify(accounts).createByAdmin(request, role);
@@ -92,20 +101,20 @@ class AdminUserControllerTest {
     @Test
     void invalidRoleIsRejectedAndRegularUsersCannotCreateAdmins() throws Exception {
         String body = "{\"username\":\"new_user\",\"email\":\"new@example.test\",\"password\":\"long-demo-password\",\"firstName\":\"New\",\"lastName\":\"User\",\"role\":\"SUPERUSER\"}";
-        mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").with(admin()).contentType(MediaType.APPLICATION_JSON).content(body))
+        mvc.perform(post(ADMIN_PREFIX + "/users").with(admin()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest());
-        mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").with(user()).contentType(MediaType.APPLICATION_JSON).content(body.replace("SUPERUSER", "ADMIN")))
+        mvc.perform(post(ADMIN_PREFIX + "/users").with(user()).contentType(MediaType.APPLICATION_JSON).content(body.replace("SUPERUSER", "ADMIN")))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(accounts);
     }
 
     @Test
     void creationIsAdminOnlyAndValidatesTheRegistrationRules() throws Exception {
-        mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mvc.perform(post(ADMIN_PREFIX + "/users").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").with(user()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mvc.perform(post(ADMIN_PREFIX + "/users").with(user()).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isForbidden());
-        mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").with(admin()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mvc.perform(post(ADMIN_PREFIX + "/users").with(admin()).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(accounts);
     }
@@ -115,7 +124,7 @@ class AdminUserControllerTest {
         given(directory.list("reader", "banned", null, 1, 5)).willReturn(new PageDTO<>(List.of(
                 new AdminUserDTO(42L, "reader", "reader@example.test", "First", "Last", UserRole.USER,
                         true, false, "Spam", Instant.EPOCH, Instant.EPOCH)), 1, 5, 6, 2));
-        mvc.perform(get("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").with(admin()).param("q", "reader").param("status", "banned")
+        mvc.perform(get(ADMIN_PREFIX + "/users").with(admin()).param("q", "reader").param("status", "banned")
                         .param("page", "1").param("size", "5"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].username").value("reader"))
@@ -130,7 +139,7 @@ class AdminUserControllerTest {
     void directoryAcceptsBothRolesAlongsideOtherFilters() throws Exception {
         for (UserRole role : UserRole.values()) {
             given(directory.list("reader", "active", role, 0, 5)).willReturn(new PageDTO<>(List.of(), 0, 5, 0, 0));
-            mvc.perform(get("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").with(admin()).param("q", "reader").param("status", "active")
+            mvc.perform(get(ADMIN_PREFIX + "/users").with(admin()).param("q", "reader").param("status", "active")
                             .param("role", role.name()).param("size", "5"))
                     .andExpect(status().isOk());
             verify(directory).list("reader", "active", role, 0, 5);
@@ -139,8 +148,8 @@ class AdminUserControllerTest {
 
     @Test
     void directoryIsAdminOnly() throws Exception {
-        mvc.perform(get("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").with(user())).andExpect(status().isForbidden());
+        mvc.perform(get(ADMIN_PREFIX + "/users")).andExpect(status().isUnauthorized());
+        mvc.perform(get(ADMIN_PREFIX + "/users").with(user())).andExpect(status().isForbidden());
         verifyNoInteractions(directory);
     }
 
@@ -156,12 +165,12 @@ class AdminUserControllerTest {
     @Test
     void directoryRejectsInvalidFiltersAndPaging() throws Exception {
         for (String key : List.of("status", "role", "page", "size")) {
-            mvc.perform(get("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").with(admin()).param(key, "invalid"))
+            mvc.perform(get(ADMIN_PREFIX + "/users").with(admin()).param(key, "invalid"))
                     .andExpect(status().isBadRequest());
         }
-        mvc.perform(get("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").with(admin()).param("page", "-1")).andExpect(status().isBadRequest());
-        mvc.perform(get("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").with(admin()).param("size", "101")).andExpect(status().isBadRequest());
-        mvc.perform(get("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users").with(admin()).param("q", "x".repeat(255))).andExpect(status().isBadRequest());
+        mvc.perform(get(ADMIN_PREFIX + "/users").with(admin()).param("page", "-1")).andExpect(status().isBadRequest());
+        mvc.perform(get(ADMIN_PREFIX + "/users").with(admin()).param("size", "101")).andExpect(status().isBadRequest());
+        mvc.perform(get(ADMIN_PREFIX + "/users").with(admin()).param("q", "x".repeat(255))).andExpect(status().isBadRequest());
         verifyNoInteractions(directory);
     }
 
@@ -222,10 +231,10 @@ class AdminUserControllerTest {
         doThrow(new ConflictException(ErrorType.USER_NOT_BANNED, "User is not banned"))
                 .when(bans).unban("reader");
 
-        mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/ghost/ban").with(admin()).contentType(MediaType.APPLICATION_JSON).content(BODY))
+        mvc.perform(post(ADMIN_PREFIX + "/users/ghost/ban").with(admin()).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errorType").value("USER_NOT_FOUND"));
-        mvc.perform(post("/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/boss/ban").with(admin()).contentType(MediaType.APPLICATION_JSON).content(BODY))
+        mvc.perform(post(ADMIN_PREFIX + "/users/boss/ban").with(admin()).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errorType").value("ADMIN_BAN_FORBIDDEN"));
         mvc.perform(post(BAN_URL).with(admin()).contentType(MediaType.APPLICATION_JSON).content(BODY))

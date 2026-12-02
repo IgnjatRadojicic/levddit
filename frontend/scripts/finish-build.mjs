@@ -1,5 +1,6 @@
 import { readdir, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
+import { readAdminApiPrefix } from './admin-api-config.mjs'
 
 await rename('dist-admin/admin.html', 'dist-admin/index.html')
 
@@ -14,7 +15,7 @@ async function texts(dir) {
 
 const publicBuild = (await texts('dist')).join('\n')
 const adminBuild = (await texts('dist-admin')).join('\n')
-const prefix = '/api/admin-fe688886cb2275170b37ed4b5cdbad21'
+const prefix = readAdminApiPrefix('../config/admin-api.properties')
 if (publicBuild.includes(prefix) || publicBuild.includes('/api/admin/users')) {
   throw new Error('Public build exposes the admin API path')
 }

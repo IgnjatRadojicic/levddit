@@ -1,3 +1,4 @@
+declare const __ADMIN_API_PREFIX__: string
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { adminApi } from './admin'
 import { ApiError } from './errors'
@@ -17,21 +18,21 @@ describe('admin gateway contracts', () => {
     const body = { firstName: 'New', lastName: 'Name', email: 'new@example.test' };
     fetchMock.mockResolvedValueOnce(Response.json({ id: 7, username: 'reader', ...body }));
     expect(await adminApi.updateUser('test/user', body)).toMatchObject({ id: 7, ...body });
-    expect(request()).toMatchObject({ path: '/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/test%2Fuser', method: 'PATCH', credentials: 'same-origin', body });
+    expect(request()).toMatchObject({ path: `${__ADMIN_API_PREFIX__}/users/test%2Fuser`, method: 'PATCH', credentials: 'same-origin', body });
   })
 
   it('creates users through the admin endpoint without invoking public registration or login', async () => {
     const body = { username: 'new_user', email: 'new@example.test', firstName: 'New', lastName: 'User', password: 'long-demo-password', role: 'USER' as const };
     fetchMock.mockResolvedValueOnce(Response.json({ id: 10, username: 'new_user' }, { status: 201 }));
     expect(await adminApi.createUser(body)).toMatchObject({ id: 10, username: 'new_user' });
-    expect(request()).toMatchObject({ path: '/api/admin-fe688886cb2275170b37ed4b5cdbad21/users', method: 'POST', credentials: 'same-origin', body });
+    expect(request()).toMatchObject({ path: `${__ADMIN_API_PREFIX__}/users`, method: 'POST', credentials: 'same-origin', body });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   })
 
   it('sends the selected admin role only to the protected create endpoint', async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ id: 11, username: 'new_admin' }, { status: 201 }));
     await adminApi.createUser({ username: 'new_admin', email: 'newadmin@example.test', firstName: 'New', lastName: 'Admin', password: 'long-demo-password', role: 'ADMIN' });
-    expect(request()).toMatchObject({ path: '/api/admin-fe688886cb2275170b37ed4b5cdbad21/users', method: 'POST', body: { role: 'ADMIN' } });
+    expect(request()).toMatchObject({ path: `${__ADMIN_API_PREFIX__}/users`, method: 'POST', body: { role: 'ADMIN' } });
   })
 
   it('omits the role parameter when showing all accounts', async () => {
@@ -45,7 +46,7 @@ describe('admin gateway contracts', () => {
     fetchMock.mockResolvedValueOnce(Response.json(result));
     expect(await adminApi.users({ q: 'name@example.test', status: 'banned', role: 'USER', page: 1, size: 5 })).toEqual(result);
     const url = new URL(String(request().path), 'http://localhost');
-    expect(url.pathname).toBe('/api/admin-fe688886cb2275170b37ed4b5cdbad21/users');
+    expect(url.pathname).toBe(`${__ADMIN_API_PREFIX__}/users`);
     expect(Object.fromEntries(url.searchParams)).toEqual({ q: 'name@example.test', status: 'banned', role: 'USER', page: '1', size: '5' });
   })
 
@@ -66,10 +67,10 @@ describe('admin gateway contracts', () => {
   it('uses the dedicated admin namespace for ban and unban, encoding the username', async () => {
     noContent()
     await adminApi.banUser('test/user', 'Repeated spam')
-    expect(request()).toMatchObject({ path: '/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/test%2Fuser/ban', method: 'POST', credentials: 'same-origin', body: { reason: 'Repeated spam' } })
+    expect(request()).toMatchObject({ path: `${__ADMIN_API_PREFIX__}/users/test%2Fuser/ban`, method: 'POST', credentials: 'same-origin', body: { reason: 'Repeated spam' } })
     noContent()
     await adminApi.unbanUser('test/user')
-    expect(request()).toMatchObject({ path: '/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/test%2Fuser/ban', method: 'DELETE' })
+    expect(request()).toMatchObject({ path: `${__ADMIN_API_PREFIX__}/users/test%2Fuser/ban`, method: 'DELETE' })
   })
 
   it('creates a community and edits only its description', async () => {

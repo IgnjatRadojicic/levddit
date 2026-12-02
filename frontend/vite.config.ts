@@ -1,3 +1,4 @@
+import { readAdminApiPrefix } from './scripts/admin-api-config.mjs'
 import { resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -64,6 +65,7 @@ const toGateway: ProxyOptions = {
 // Two documents: the forum app at / (index.html) and the welcome page at /welcome (welcome/index.html).
 // Both load src/shared/styles/index.css; motion, section grounds and three.js load on the welcome page only.
 export default defineConfig(({ mode }) => ({
+  define: { __ADMIN_API_PREFIX__: JSON.stringify(mode === 'admin' || mode === 'test' ? readAdminApiPrefix(resolve(import.meta.dirname, '../config/admin-api.properties')) : '') },
   plugins: [privateAdminSource, react(), tailwindcss(), welcomeSlash],
   resolve: { alias: { '@': resolve(import.meta.dirname, 'src') } },
   base: mode === 'admin' ? '/admin/' : '/',

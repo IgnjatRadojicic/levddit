@@ -18,6 +18,8 @@ server:
         secure: true
 
 spring:
+  config:
+    import: classpath:admin-api.properties
   application:
     name: auth-service
   cloud:

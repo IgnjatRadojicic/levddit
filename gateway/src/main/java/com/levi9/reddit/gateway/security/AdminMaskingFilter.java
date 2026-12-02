@@ -26,30 +26,32 @@ import java.util.List;
 public final class AdminMaskingFilter extends OncePerRequestFilter {
     public static final String CHECKED_TOKEN = AdminMaskingFilter.class.getName() + ".checkedToken";
     private static final Logger log = LoggerFactory.getLogger(AdminMaskingFilter.class);
-    private static final RequestMatcher ADMIN = PathPatternRequestMatcher.withDefaults().matcher("/api/admin-fe688886cb2275170b37ed4b5cdbad21/**");
+    private final RequestMatcher admin;
     private static final RequestMatcher ADMIN_UI = PathPatternRequestMatcher.withDefaults().matcher("/admin/**");
     private final OAuth2AuthorizedClientManager clients;
     private final JwtDecoder decoder;
     private final CsrfTokenRepository csrfTokens;
 
-    AdminMaskingFilter(OAuth2AuthorizedClientManager clients, JwtDecoder decoder, CsrfTokenRepository csrfTokens) {
+    AdminMaskingFilter(OAuth2AuthorizedClientManager clients, JwtDecoder decoder, CsrfTokenRepository csrfTokens, String prefix) {
+        this.admin = PathPatternRequestMatcher.withDefaults().matcher(prefix + "/**");
         this.clients = clients;
         this.decoder = decoder;
         this.csrfTokens = csrfTokens;
     }
 
     static boolean isAdminPath(HttpServletRequest request) {
-        return ADMIN.matches(request) || ADMIN_UI.matches(request);
+        return Boolean.TRUE.equals(request.getAttribute(AdminMaskingFilter.class.getName() + ".matched"));
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !isAdminPath(request);
+        return !(admin.matches(request) || ADMIN_UI.matches(request));
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        request.setAttribute(AdminMaskingFilter.class.getName() + ".matched", true);
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (!(authentication instanceof OAuth2AuthenticationToken oauth) || !oauth.isAuthenticated()) {
             notFound(request, response);

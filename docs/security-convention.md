@@ -182,13 +182,13 @@ ResponseEntity<PostDTO> create(@Valid @RequestBody CreatePostDTO request,
 }
 ```
 
-**Admin routes live under `/api/admin-fe688886cb2275170b37ed4b5cdbad21/<resource>/...`** (demo prefix; rotate before actual use), e.g. `/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/{username}/ban`,
-`/api/admin-fe688886cb2275170b37ed4b5cdbad21/communities/{name}`. The `<resource>` segment decides which service the gateway routes to, and each
+**Admin routes live under `<admin-api-prefix>/<resource>/...`** (demo prefix; rotate before actual use), e.g. `<admin-api-prefix>/users/{username}/ban`,
+`<admin-api-prefix>/communities/{name}`. The `<resource>` segment decides which service the gateway routes to, and each
 service protects the whole prefix with one rule, so a new admin endpoint is admin-only by its path alone:
 
 ```java
 .authorizeHttpRequests(auth -> auth
-        .requestMatchers("/api/admin-fe688886cb2275170b37ed4b5cdbad21/**").hasRole("ADMIN")
+        .requestMatchers("<admin-api-prefix>/**").hasRole("ADMIN")
         ...
         .anyRequest().authenticated())
 ```
