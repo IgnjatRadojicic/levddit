@@ -16,6 +16,7 @@ spring:
   datasource:
     hikari:
       schema: notification
+      maximum-pool-size: 5   # five services share a db.t4g.micro (about 80 connections); a deploy runs old and new tasks side by side
   security:
     oauth2:
       resourceserver:
