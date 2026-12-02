@@ -68,8 +68,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     previousUnread.current = { userId, count }
     if (previous && previous.userId === userId && count > previous.count) {
       setNotificationToast({ id: Date.now(), userId, count: count - previous.count })
+      // New notifications arrived: a list on screen refetches now; a list not on screen only goes stale.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications.lists(userId) })
     }
-  }, [authenticated, unread.data?.count, userId])
+  }, [authenticated, queryClient, unread.data?.count, userId])
   useEffect(() => {
     if (!notificationToast) return
     const timeout = window.setTimeout(() => setNotificationToast(null), 6_000)
