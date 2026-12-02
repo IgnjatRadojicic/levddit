@@ -275,7 +275,8 @@ picking up RDS password rotations.
 - **Production:** Terraform sets `NOTIFICATION_SENDER_EMAIL` on notification-service. Its task role may call
   `ses:SendEmail` only with that address as the sender.
 - The account is in the SES sandbox: it delivers only to addresses listed in `ses_verified_recipients`, at most 200
-  emails a day. The set currently includes the project test recipients; each owner must click SES's verification link
+  emails a day. An email to anyone else is rejected, so notification-service must treat that as a permanent failure,
+  not retry it. The set currently includes the project test recipients; each owner must click SES's verification link
   after Terraform creates the identity. Production access removes the recipient allowlist restriction.
 - `ivanovic.marina.003@gmail.com` is included as a sandbox test recipient in Terraform. After apply, its owner must
   use AWS's 24-hour identity confirmation link before SES can deliver to it.
