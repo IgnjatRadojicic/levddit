@@ -112,6 +112,16 @@ public class PostController {
     @Operation(summary = "The file of one image of a post; 404 if the post is missing or removed, or has no such image")
     public ResponseEntity<byte[]> getImage(@PathVariable long id, @PathVariable long imageId) {
         StoredImage image = postQueryService.getImage(id, imageId);
+        return imageResponse(image);
+    }
+
+    @GetMapping("/{id}/images/{imageId}/preview")
+    @Operation(summary = "A feed-sized preview of an image, or its original when no preview exists")
+    public ResponseEntity<byte[]> getImagePreview(@PathVariable long id, @PathVariable long imageId) {
+        return imageResponse(postQueryService.getImagePreview(id, imageId));
+    }
+
+    private ResponseEntity<byte[]> imageResponse(StoredImage image) {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(image.contentType()))
                 .cacheControl(CacheControl.maxAge(IMAGE_CACHE).cachePublic())

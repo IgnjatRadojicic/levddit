@@ -10,6 +10,7 @@ import com.levi9.reddit.post.entity.ImageUpload;
 import com.levi9.reddit.post.exception.ImageDimensionsTooLargeException;
 import com.levi9.reddit.post.exception.UnsupportedImageTypeException;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBuffer;
@@ -73,6 +74,8 @@ class ImageSanitizer {
     private static final float JPEG_QUALITY = 0.9f;
 
     private static final int UPRIGHT = 1;
+    private static final int PREVIEW_MAX_DIMENSION = 960;
+    private static final long PREVIEW_WORKING_BYTES = 4L * PREVIEW_MAX_DIMENSION * PREVIEW_MAX_DIMENSION;
 
     /** Pixel layouts the JPEG writer handles; anything else (alpha, colour profiles) is redrawn as plain RGB. */
     private static final Set<Integer> JPEG_WRITABLE = Set.of(BufferedImage.TYPE_3BYTE_BGR, BufferedImage.TYPE_BYTE_GRAY);
@@ -88,7 +91,7 @@ class ImageSanitizer {
         List<ImageUpload> clean = new ArrayList<>(uploads.size());
         for (int i = 0; i < uploads.size(); i++) {
             ImageUpload upload = uploads.get(i);
-            clean.add(new ImageUpload(reencode(upload.content(), upload.type(), i + 1), upload.type()));
+            clean.add(process(upload.content(), upload.type(), i + 1));
         }
         return List.copyOf(clean);
     }
@@ -100,14 +103,38 @@ class ImageSanitizer {
      * @throws ImageDimensionsTooLargeException too many pixels, or too much memory to decode
      */
     byte[] reencode(byte[] content, ImageType type, int position) {
+        return process(content, type, position).content();
+    }
+
+    /** The original and preview share one guarded decode and orientation pass. */
+    ImageUpload process(byte[] content, ImageType type, int position) {
         acquirePermit();
         try {
             int orientation = orientationOf(content);
             BufferedImage decoded = decode(content, type, orientation, position);
-            return encode(upright(decoded, orientation, type), type);
+            BufferedImage image = upright(decoded, orientation, type);
+            byte[] original = encode(image, type, JPEG_QUALITY);
+            byte[] preview = encode(preview(image, type), type, 0.8f);
+            return new ImageUpload(original, type, preview);
         } finally {
             permits.release();
         }
+    }
+
+    private static BufferedImage preview(BufferedImage image, ImageType type) {
+        double scale = Math.min(1.0, (double) PREVIEW_MAX_DIMENSION / Math.max(image.getWidth(), image.getHeight()));
+        if (scale == 1.0) return image;
+        int width = Math.max(1, (int) Math.round(image.getWidth() * scale));
+        int height = Math.max(1, (int) Math.round(image.getHeight() * scale));
+        BufferedImage resized = new BufferedImage(width, height, targetType(type, image.getColorModel().hasAlpha()));
+        Graphics2D graphics = resized.createGraphics();
+        try {
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            graphics.drawImage(image, 0, 0, width, height, null);
+        } finally {
+            graphics.dispose();
+        }
+        return resized;
     }
 
     private void acquirePermit() {
@@ -128,7 +155,7 @@ class ImageSanitizer {
             // Everything here is read from the header; no pixel is decoded until reader.read below.
             long pixels = (long) reader.getWidth(0) * reader.getHeight(0);
             ImageTypeSpecifier decodedAs = reader.getImageTypes(0).next(); // what read(0) will produce
-            if (pixels > MAX_PIXELS || workingBytes(pixels, decodedAs, orientation, type) > MAX_WORKING_BYTES) {
+            if (pixels > MAX_PIXELS || workingBytes(pixels, decodedAs, orientation, type) + PREVIEW_WORKING_BYTES > MAX_WORKING_BYTES) {
                 throw new ImageDimensionsTooLargeException(position);
             }
             return reader.read(0);
@@ -228,7 +255,7 @@ class ImageSanitizer {
         };
     }
 
-    private static byte[] encode(BufferedImage image, ImageType type) {
+    private static byte[] encode(BufferedImage image, ImageType type, float quality) {
         ImageWriter writer = ImageIO.getImageWritersByFormatName(formatName(type)).next();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ImageOutputStream out = new MemoryCacheImageOutputStream(bytes)) {
@@ -236,7 +263,7 @@ class ImageSanitizer {
             ImageWriteParam param = writer.getDefaultWriteParam();
             if (type == ImageType.JPEG) {
                 param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-                param.setCompressionQuality(JPEG_QUALITY);
+                param.setCompressionQuality(quality);
             }
             // No metadata passed: the writer adds only the minimal header its format needs.
             writer.write(null, new IIOImage(image, null, null), param);

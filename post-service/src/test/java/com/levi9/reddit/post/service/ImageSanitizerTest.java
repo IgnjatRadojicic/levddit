@@ -67,6 +67,38 @@ class ImageSanitizerTest {
         assertThat(image.getRGB(1, 1)).isEqualTo(0xFF336699);
     }
 
+    @Test
+    void preview_isBoundedWithoutUpscalingAndKeepsTransparency() {
+        ImageUpload large = sanitizer.process(TestImages.png(1920, 1200), ImageType.PNG, 1);
+        BufferedImage preview = TestImages.decode(large.preview());
+        assertThat(preview.getWidth()).isEqualTo(960);
+        assertThat(preview.getHeight()).isEqualTo(600);
+        assertThat(TestImages.decode(large.content()).getWidth()).isEqualTo(1920);
+
+        ImageUpload small = sanitizer.process(TestImages.pngWithTransparentCorner(4, 4), ImageType.PNG, 1);
+        BufferedImage transparent = TestImages.decode(small.preview());
+        assertThat(transparent.getWidth()).isEqualTo(4);
+        assertThat(transparent.getHeight()).isEqualTo(4);
+        assertThat(transparent.getRGB(0, 0) >>> 24).isZero();
+    }
+
+    @Test
+    void preview_keepsTransparencyWhenScaled() {
+        byte[] upload = TestImages.pngWithTransparentCorner(1200, 1200);
+        BufferedImage preview = TestImages.decode(sanitizer.process(upload, ImageType.PNG, 1).preview());
+        assertThat(preview.getWidth()).isEqualTo(960);
+        assertThat(preview.getColorModel().hasAlpha()).isTrue();
+        assertThat(preview.getRGB(0, 0) >>> 24).isLessThan(255);
+    }
+
+    @Test
+    void preview_appliesOrientationBeforeResizing() {
+        byte[] upload = TestImages.withExif(TestImages.jpeg(1200, 600), 6);
+        BufferedImage preview = TestImages.decode(sanitizer.process(upload, ImageType.JPEG, 1).preview());
+        assertThat(preview.getWidth()).isEqualTo(480);
+        assertThat(preview.getHeight()).isEqualTo(960);
+    }
+
     /**
      * The stored picture is 40 x 20 with red, blue on top and green, yellow below. Each EXIF orientation says how
      * to turn it for display; after re-encoding, the pixels must already be turned that way.

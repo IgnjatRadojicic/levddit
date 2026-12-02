@@ -48,8 +48,8 @@ class PostImageQueryTest {
         PostDTO response = PostMapper.toResponse(post);
 
         assertThat(response.images()).containsExactly(
-                new PostImageDTO(10L, "/api/posts/3/images/10"),
-                new PostImageDTO(11L, "/api/posts/3/images/11"));
+                new PostImageDTO(10L, "/api/posts/3/images/10", "/api/posts/3/images/10/preview"),
+                new PostImageDTO(11L, "/api/posts/3/images/11", "/api/posts/3/images/11/preview"));
     }
 
     @Test
@@ -93,6 +93,35 @@ class PostImageQueryTest {
         when(imageStorage.load(any())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.getImage(3L, 10L)).isInstanceOf(ImageNotFoundException.class);
+    }
+
+    @Test
+    void preview_servesPreviewWhenPresentAndFallsBackOnlyWhenMissing() {
+        when(posts.findByIdAndRemovedAtIsNull(3L)).thenReturn(Optional.of(post));
+        StoredImage original = new StoredImage(PNG, "image/png");
+        StoredImage preview = new StoredImage(new byte[]{1}, "image/png");
+        when(imageStorage.load("posts/a.png.preview")).thenReturn(Optional.of(preview), Optional.empty());
+        when(imageStorage.load("posts/a.png")).thenReturn(Optional.of(original));
+
+        assertThat(service.getImagePreview(3L, 10L)).isSameAs(preview);
+        assertThat(service.getImagePreview(3L, 10L)).isSameAs(original);
+    }
+
+    @Test
+    void preview_doesNotHideStorageFailures() {
+        when(posts.findByIdAndRemovedAtIsNull(3L)).thenReturn(Optional.of(post));
+        when(imageStorage.load("posts/a.png.preview")).thenThrow(new IllegalStateException("S3 unavailable"));
+        assertThatThrownBy(() -> service.getImagePreview(3L, 10L))
+                .isInstanceOf(IllegalStateException.class).hasMessage("S3 unavailable");
+        verify(imageStorage, org.mockito.Mockito.never()).load("posts/a.png");
+    }
+
+    @Test
+    void preview_checksVisibilityAndOwnershipBeforeStorage() {
+        when(posts.findByIdAndRemovedAtIsNull(3L)).thenReturn(Optional.empty(), Optional.of(post));
+        assertThatThrownBy(() -> service.getImagePreview(3L, 10L)).isInstanceOf(PostNotFoundException.class);
+        assertThatThrownBy(() -> service.getImagePreview(3L, 99L)).isInstanceOf(ImageNotFoundException.class);
+        verifyNoInteractions(imageStorage);
     }
 
     private static <T> T withId(T entity, Long id) {

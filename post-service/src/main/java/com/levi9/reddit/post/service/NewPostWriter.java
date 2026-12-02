@@ -61,6 +61,9 @@ class NewPostWriter {
             String key = "posts/" + UUID.randomUUID() + "." + upload.type().extension();
             imageStorage.store(key, upload.content(), upload.type().contentType());
             storedKeys.add(key);
+            String previewKey = ImageStorage.previewKey(key);
+            imageStorage.store(previewKey, upload.preview(), upload.type().contentType());
+            storedKeys.add(previewKey);
             post.addImage(key);
         }
         return PostMapper.toResponse(posts.save(post));
