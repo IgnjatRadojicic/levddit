@@ -151,12 +151,12 @@ openssl pkey -in admin-cdn-private.pem -pubout -out admin-cdn-public.pem
    and `admin_cdn_active_key = "initial"`. CI reads repository variables `ADMIN_CDN_PUBLIC_KEYS` (the same map
    encoded as JSON, PEM newlines escaped as `\n`) and `ADMIN_CDN_ACTIVE_KEY`. These public values are not secrets.
    Existing AWS plan/apply roles must allow the new CloudFront public-key/key-group and S3/Secrets Manager resources.
-2. Bootstrap the secret container before the full apply (a full apply also updates the running ECS gateway
-   service, so an empty secret would prevent replacement tasks from starting):
-   `terraform -chdir=infra apply -target=aws_secretsmanager_secret.admin_cdn_private_key`.
-   Populate the secret before applying the remaining infrastructure:
-   `aws secretsmanager put-secret-value --secret-id levddit/admin-cdn-private-key --secret-string file://admin-cdn-private.pem`
-   (replace `levddit` if the project prefix differs). Keep the private key out of Terraform inputs/state and GitHub variables.
+2. Create the secret, with its value, outside Terraform before the first apply (the apply also updates the running
+   ECS gateway service, so a missing or empty secret would prevent replacement tasks from starting):
+   `aws secretsmanager create-secret --name levddit/admin-cdn-private-key --secret-string file://admin-cdn-private.pem`
+   (replace `levddit` if the project prefix differs). `infra/imports.tf` then adopts it into Terraform on the next
+   apply; delete that file once the apply has succeeded. Plans fail until the secret exists. Keep the private key
+   out of Terraform inputs/state and GitHub variables. (Done for the current environment, key `initial`.)
 3. Set repository `ADMIN_FRONTEND_BUCKET` from Terraform output `admin_frontend_bucket_name`; existing
    `AWS_FRONTEND_DEPLOY_ROLE_ARN`, `FRONTEND_BUCKET`, `CLOUDFRONT_DISTRIBUTION_ID`, and `APP_PUBLIC_URL` remain required.
    Run Frontend CI manually on main to publish both builds after configuring the bucket (it also runs
