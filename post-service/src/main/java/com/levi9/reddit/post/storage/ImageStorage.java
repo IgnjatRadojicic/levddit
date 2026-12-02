@@ -9,6 +9,10 @@ import java.util.Optional;
  */
 public interface ImageStorage {
 
+    static String previewKey(String key) {
+        return key + ".preview";
+    }
+
     void store(String key, byte[] content, String contentType);
 
     /** The file and the content type it was stored with; empty if there is no file under this key. */

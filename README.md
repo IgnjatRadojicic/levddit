@@ -268,9 +268,9 @@ docker compose up --build
 Moto provides local S3 and creates the `levddit-notifications` SQS queue with a
 `levddit-notifications-dlq` dead-letter queue (redrive after five receives), in `eu-central-1`.
 Producer messages use a UUID `eventId`, event `type`, UTC `occurredAt`, and type-specific `payload`; they must not
-include email addresses. Post-service publishes comment creation and comment removal events through its after-commit
-helper, and auth-service publishes bans and registrations. Upvote milestones and the notification consumer are
-follow-up work.
+include email addresses. Post-service publishes comment creation, comment removal and upvote milestone events
+(counted by likes, not by score) through its after-commit helper, and auth-service publishes bans and registrations.
+The notification consumer is follow-up work.
 
 | What | Where |
 | --- | --- |
@@ -295,6 +295,8 @@ fails (failures still fail CI). The status table is in the GitHub run summary, a
 
 ## Notes
 
+- Search discovery: the gateway generates `/robots.txt` and paginated XML sitemaps for public content.
+  See [search discovery and deployment](docs/SEARCH.md) for routing, visibility, and rollout checks.
 - The community list is `GET /api/communities?sort=new|top&name=&page=&size=`. It returns active
   communities with only their name and member count; the default order is `new`. Admins list
   shut-down communities with `?inactive=true`: the *presence* of the parameter selects the admin

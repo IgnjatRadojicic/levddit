@@ -4,11 +4,23 @@ React, TypeScript, Vite, React Router and Tailwind v4.
 
 ```bash
 npm ci
-npm run dev     # http://localhost:5173
+npm run dev     # http://localhost:3000
 npm run lint
 npm test        # unit tests (Vitest)
-npm run build   # type check + production build into dist/
+APP_PUBLIC_URL=https://forum.example npm run build # use the real public origin for a deployable build
 ```
+
+## Public metadata
+
+`APP_PUBLIC_URL` configures the frontend's canonical and Open Graph origin at build time. Use the same HTTP(S) origin as the backend's `APP_PUBLIC_URL`, without a path, credentials, query, or fragment. Set it in the build environment or `frontend/.env.local`. Development defaults to `http://localhost:3000`; production builds require an explicit value. Only this public origin is embedded in the frontend; other backend environment settings are not exposed.
+
+Frontend CI reads the GitHub repository variable `APP_PUBLIC_URL`. Set it to the deployed backend's public origin before merging to `main`: a main build fails if it is missing. Pull-request and develop checks use localhost if the variable is unavailable. This setting changes metadata URLs; routing, API calls, and authentication continue using their existing configuration. Updating it requires rebuilding the frontend.
+
+`src/shared/seo/PageMetadata.tsx` renders one metadata set per active page using data already fetched by that page. Descriptions normalize whitespace and shorten at word boundaries to at most 160 characters. Meaningful view, search, sort, and pagination parameters are retained in canonical URLs; tracking parameters, fragments, and default page numbers are omitted. Loading/error states replace content metadata, and existing `noindex` directives remain independent. The default sharing image is the existing square Levi9 brand mark.
+
+The welcome document retains its existing static title, description, and Open Graph tags; Vite adds its canonical URL and missing sharing tags using the same configured origin. Forum metadata is generated in JavaScript. Crawlers that do not run JavaScript still need a separately scoped initial-HTML solution for reliable post/community/profile previews.
+
+References: [React metadata](https://react.dev/reference/react-dom/components/meta), [Vite environment configuration](https://vite.dev/guide/env-and-mode).
 
 ## Layout
 
@@ -101,3 +113,5 @@ nginx also forwards the gateway's paths (`/api/`, `/oauth2/`, `/login/oauth2/`, 
 `/.well-known/`, Swagger) to the gateway, so the app and the API share one origin and every call is relative.
 `npm run dev` does the same on port 3000 (`server.proxy` in `vite.config.ts`), against a gateway on `localhost:8080`.
 In AWS the load balancer (or CloudFront) does this routing instead.
+
+The Docker build defaults `APP_PUBLIC_URL` to localhost for Docker Compose. For another origin, pass `--build-arg APP_PUBLIC_URL=https://your-public-origin` when building the image; an environment variable set only when starting the nginx container cannot change already-built metadata.

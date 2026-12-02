@@ -70,13 +70,14 @@ class PostControllerTest {
     @Test
     void getPost_listsImagesWithUrls() throws Exception {
         when(postQueryService.getPost(1L, null)).thenReturn(new PostDTO(1L, "Hello", "Body", 2L, "luka", 7L, "java", 3, 0,
-                CREATED, null, List.of(new PostImageDTO(10L, "/api/posts/1/images/10"))));
+                CREATED, null, List.of(new PostImageDTO(10L, "/api/posts/1/images/10", "/api/posts/1/images/10/preview"))));
 
         mockMvc.perform(get("/api/posts/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.images.length()").value(1))
                 .andExpect(jsonPath("$.images[0].id").value(10))
-                .andExpect(jsonPath("$.images[0].url").value("/api/posts/1/images/10"));
+                .andExpect(jsonPath("$.images[0].url").value("/api/posts/1/images/10"))
+                .andExpect(jsonPath("$.images[0].previewUrl").value("/api/posts/1/images/10/preview"));
     }
 
     @Test
@@ -99,6 +100,18 @@ class PostControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentType("image/png"))
                 .andExpect(content().bytes(png))
+                .andExpect(header().string("Cache-Control", "max-age=86400, public"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+    }
+
+    @Test
+    void getImagePreview_isPublicAndHasTheSameCacheHeaders() throws Exception {
+        byte[] preview = {1, 2, 3};
+        when(postQueryService.getImagePreview(1L, 10L)).thenReturn(new StoredImage(preview, "image/png"));
+        mockMvc.perform(get("/api/posts/1/images/10/preview"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"))
+                .andExpect(content().bytes(preview))
                 .andExpect(header().string("Cache-Control", "max-age=86400, public"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"));
     }

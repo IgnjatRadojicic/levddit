@@ -2,6 +2,7 @@ import { Link, Outlet, ScrollRestoration } from 'react-router'
 import { externalDocuments } from '@/shared/config/routes'
 import { LinkProvider, type AppLinkProps } from '@/shared/ui/Link'
 import { NotificationProvider } from '@/features/notifications/NotificationContext'
+import { Seo } from './Seo'
 
 /** Shared UI links (buttons, nav, footer) go through the router, except links to another document. */
 function RouterLink({ href, ...rest }: AppLinkProps) {
@@ -18,6 +19,7 @@ function RouterLink({ href, ...rest }: AppLinkProps) {
 export function RootLayout() {
   return (
     <LinkProvider component={RouterLink}>
+      <Seo />
       <ScrollRestoration />
       <NotificationProvider>
         <Outlet />

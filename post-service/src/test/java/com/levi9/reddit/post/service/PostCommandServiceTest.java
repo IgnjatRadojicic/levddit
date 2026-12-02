@@ -168,15 +168,17 @@ class PostCommandServiceTest {
             service.create(request, List.of(PNG, JPEG), AUTHOR);
 
             ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
-            verify(imageStorage).store(keys.capture(), any(), eq("image/png"));
-            verify(imageStorage).store(keys.capture(), any(), eq("image/jpeg"));
+            verify(imageStorage, times(2)).store(keys.capture(), any(), eq("image/png"));
+            verify(imageStorage, times(2)).store(keys.capture(), any(), eq("image/jpeg"));
             assertThat(keys.getAllValues().get(0)).matches("posts/[0-9a-f-]{36}\\.png");
-            assertThat(keys.getAllValues().get(1)).matches("posts/[0-9a-f-]{36}\\.jpg");
+            assertThat(keys.getAllValues().get(1)).isEqualTo(keys.getAllValues().get(0) + ".preview");
+            assertThat(keys.getAllValues().get(2)).matches("posts/[0-9a-f-]{36}\\.jpg");
+            assertThat(keys.getAllValues().get(3)).isEqualTo(keys.getAllValues().get(2) + ".preview");
 
             ArgumentCaptor<Post> saved = ArgumentCaptor.forClass(Post.class);
             verify(posts).save(saved.capture());
             assertThat(saved.getValue().getImages()).extracting(image -> image.getS3Key())
-                    .containsExactlyElementsOf(keys.getAllValues());
+                    .containsExactly(keys.getAllValues().get(0), keys.getAllValues().get(2));
         }
 
         @Test
@@ -192,7 +194,7 @@ class PostCommandServiceTest {
         void rolledBackTransaction_deletesTheUploadedFiles() {
             service.create(request, List.of(PNG, JPEG), AUTHOR);
             ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
-            verify(imageStorage, times(2)).store(keys.capture(), any(), any());
+            verify(imageStorage, times(4)).store(keys.capture(), any(), any());
 
             complete(TransactionSynchronization.STATUS_ROLLED_BACK);
 
@@ -207,11 +209,11 @@ class PostCommandServiceTest {
                     .isInstanceOf(IllegalStateException.class);
             verify(posts, never()).save(any());
             ArgumentCaptor<String> firstKey = ArgumentCaptor.forClass(String.class);
-            verify(imageStorage).store(firstKey.capture(), any(), eq("image/png"));
+            verify(imageStorage, times(2)).store(firstKey.capture(), any(), eq("image/png"));
 
             complete(TransactionSynchronization.STATUS_ROLLED_BACK);
 
-            verify(imageStorage).delete(firstKey.getValue());
+            firstKey.getAllValues().forEach(key -> verify(imageStorage).delete(key));
         }
 
         @Test

@@ -91,6 +91,10 @@ spring:
                 - TokenRelay=
 
 app:
+  sitemap:
+    cache:
+      ttl: ${SITEMAP_CACHE_TTL:5m}
+      maximum-weight-bytes: ${SITEMAP_CACHE_MAXIMUM_WEIGHT_BYTES:20971520}
   oauth:
     # The origin the browser sees (frontend, gateway and auth-service behind one address). auth-service's issuer.
     public-url: ${APP_PUBLIC_URL}   # required; the dev profile falls back to http://localhost:3000

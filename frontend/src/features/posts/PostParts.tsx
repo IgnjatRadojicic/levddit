@@ -60,7 +60,7 @@ export function PostImages({ images, variant = 'card' }: PostImagesProps) {
   return (
     <>
       <button type="button" aria-label="Enlarge image" onClick={() => setOpenImage(image.url)} className="block w-full cursor-zoom-in rounded-md focus-visible:outline-2">
-        <img src={image.url} alt="Attached to the post" loading={variant === 'card' ? 'lazy' : undefined} decoding="async" className={variant === 'card' ? 'max-h-[400px] w-full rounded-md border border-line bg-surface object-cover' : 'max-h-[80vh] w-full rounded-md border border-line bg-surface object-contain'} />
+        <img src={variant === 'card' ? image.previewUrl ?? image.url : image.url} alt="Attached to the post" loading={variant === 'card' ? 'lazy' : undefined} decoding="async" className={variant === 'card' ? 'max-h-[400px] w-full rounded-md border border-line bg-surface object-cover' : 'max-h-[80vh] w-full rounded-md border border-line bg-surface object-contain'} />
       </button>
       {openImage && <ImageViewer url={openImage} onClose={() => setOpenImage(null)} />}
     </>
