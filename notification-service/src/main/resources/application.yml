@@ -46,3 +46,5 @@ app:
     queue-name: ${NOTIFICATION_QUEUE_NAME:levddit-notifications}   # Terraform sets it on AWS, compose locally
   email:
     sender: ${NOTIFICATION_SENDER_EMAIL:levddit@gmail.com}   # Terraform sets it on AWS; the only address SES lets us send from
+  auth-service:
+    url: ${AUTH_SERVICE_URL}   # required: auth-service's internal address (email lookups); the dev profile falls back to localhost

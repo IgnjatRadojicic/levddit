@@ -97,11 +97,14 @@ services:
       NOTIFICATION_QUEUE_NAME: ${NOTIFICATION_QUEUE_NAME:-levddit-notifications}
       APP_SQS_ENDPOINT: http://moto:5000
       APP_SES_ENDPOINT: http://moto:5000   # Moto, a fake SES for the ban and welcome emails; local only
+      AUTH_SERVICE_URL: http://auth-service:8081   # /internal email lookups
     depends_on:
       postgres:
         condition: service_healthy
       moto:
         condition: service_healthy
+      auth-service:
+        condition: service_started
 
   gateway:
     build: ./gateway

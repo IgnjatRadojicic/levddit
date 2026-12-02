@@ -59,6 +59,8 @@ class TestcontainersConfiguration {
             registry.add("app.notifications.queue-name", () -> QUEUE);
             registry.add("app.email.endpoint", () -> endpoint(moto));
             registry.add("app.email.sender", () -> SENDER);
+            // No test reaches auth-service: tests that send emails replace the UserDirectory with a fake.
+            registry.add("app.auth-service.url", () -> "http://auth-service.invalid:8081");
         };
     }
 
