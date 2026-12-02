@@ -104,6 +104,9 @@ picking up RDS password rotations.
   also use the repository root (`-f auth-service/Dockerfile` / `-f frontend/Dockerfile`) so they can read
   the shared configuration. Maven packages only `admin-api.properties` from `config/` into each backend JAR;
   Spring loads it even when ECS overrides `SPRING_CONFIG_IMPORT` for Secrets Manager.
+  Both frontend build stages accept the `APP_PUBLIC_URL` Docker build argument for SEO metadata. The image
+  workflow passes the repository variable of the same name to the gateway; the public frontend workflow
+  uses that variable too. Set it to the same public origin as ECS. Compose defaults to `http://localhost:3000`.
 - Demo Swagger/OpenAPI remains available wherever the `dev` profile is enabled and reveals the demo prefix.
   The checked-in prefix is also visible to repository readers. Before actual use, close documentation and
   rotate `app.admin-api-prefix` in that file;

@@ -14,7 +14,7 @@ vi.mock('@/shared/api/posts', () => ({ votePost: vi.fn().mockResolvedValue(undef
 const post: PostResponse = {
   id: 7, title: 'Post title', content: 'Selectable preview text', authorId: 2, authorUsername: 'ana',
   communityId: 3, communityName: 'backend', score: 12, commentCount: 1,
-  createdAt: '2026-11-25T09:00:00Z', updatedAt: null, images: [{ id: 1, url: '/image-1' }],
+  createdAt: '2026-11-25T09:00:00Z', updatedAt: null, images: [{ id: 1, url: '/image-1', previewUrl: '/preview-1' }],
 }
 
 let container: HTMLDivElement
@@ -126,6 +126,7 @@ describe('PostCard interactions', () => {
   it('opens a modal image and restores focus and scroll state on close', () => {
     document.documentElement.style.overflow = 'auto'
     render()
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('/preview-1')
     const trigger = labelled('Enlarge image') as HTMLButtonElement
     trigger.focus()
     click(trigger)
@@ -142,7 +143,9 @@ describe('PostCard interactions', () => {
   })
 
   it('opens a carousel image and closes on Escape or backdrop click', () => {
-    render([{ id: 1, url: '/image-1' }, { id: 2, url: '/image-2' }])
+    render([{ id: 1, url: '/image-1', previewUrl: '/preview-1' }, { id: 2, url: '/image-2', previewUrl: '/preview-2' }])
+    expect([...container.querySelectorAll('img')].map(image => image.getAttribute('src'))).toEqual(['/preview-1', '/preview-2'])
+    expect([...container.querySelectorAll('img')].every(image => image.getAttribute('loading') === 'lazy')).toBe(true)
     click(labelled('Enlarge image 1'))
     let dialog = document.querySelector('dialog')!
     expect(dialog.querySelector('img')?.getAttribute('src')).toBe('/image-1')

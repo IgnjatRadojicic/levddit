@@ -7,6 +7,7 @@ import { isApiError } from '@/shared/api/errors'
 import { getPublicUserProfile } from '@/shared/api/profile'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { routes } from '@/shared/config/routes'
+import { PageMetadata } from '@/shared/seo/PageMetadata'
 
 /**
  * A public identity and the user's posts, available to visitors as well as logged-in users.
@@ -22,6 +23,8 @@ export function PublicProfilePage() {
   if (isApiError(error) && error.status === 404) {
     return (
       <div className="rounded-lg border border-line bg-bg px-card-pad py-10 text-center">
+        <PageMetadata title="Profile unavailable" description="This profile is unavailable on Levddit." type="profile" />
+        <meta name="robots" content="noindex, follow" />
         <h1 className="text-h3">This user is unavailable</h1>
         <Link to={routes.home} className="mt-4 inline-block text-small text-accent underline">Back to Home</Link>
       </div>
@@ -32,6 +35,11 @@ export function PublicProfilePage() {
   const name = data?.username ?? username
   return (
     <div className="grid gap-4">
+      {data && !isPending && !error ? (
+        <PageMetadata title={`u/${data.username}`} description={`View u/${data.username}'s public profile and posts on Levddit.`} path={routes.user(data.username)} type="profile" />
+      ) : (
+        <PageMetadata title="Public profile" description="Explore public profiles and posts on Levddit." type="profile" />
+      )}
       {isPending ? (
         <div aria-busy="true" aria-label="Loading profile" className="h-28 animate-pulse rounded-lg bg-surface" />
       ) : error ? (

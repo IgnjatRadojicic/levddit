@@ -5,6 +5,8 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
 COPY config/admin-api.properties /config/admin-api.properties
+ARG APP_PUBLIC_URL=http://localhost:3000
+ENV APP_PUBLIC_URL=$APP_PUBLIC_URL
 RUN npm run build
 
 # Build stage: compile the jar with Maven. Dependencies are a separate layer so code changes don't re-download them.

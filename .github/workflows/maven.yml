@@ -72,6 +72,8 @@ jobs:
       - name: Build public and protected frontend artifacts
         # Exercise actual protected assets; npm run build also checks the public output for admin API leaks.
         working-directory: frontend
+        env:
+          APP_PUBLIC_URL: http://localhost:3000
         run: |
           npm ci
           npm run build

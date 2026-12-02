@@ -112,6 +112,8 @@ services:
     build:
       context: .
       dockerfile: gateway/Dockerfile
+      args:
+        APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:3000}
     ports:
       - "8080:8080"
     environment:
@@ -137,6 +139,8 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
+      args:
+        APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:3000}
     ports:
       - "3000:80"
     depends_on:

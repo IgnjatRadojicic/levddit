@@ -41,6 +41,7 @@ function render(url: string, cached?: PostResponse) {
 describe('PostPage', () => {
   it('shows the whole post, with the title as the page heading and the image at full size', () => {
     const html = render('/posts/2', post)
+    expect(html).not.toContain('name="robots"')
     expect(html).toContain('<h1 id="post-title"')
     expect(html).toContain('Release notes')
     expect(html).toContain('which a card would cut off')
@@ -52,10 +53,21 @@ describe('PostPage', () => {
 
   it('treats an id that cannot be a post as gone, without asking', () => {
     expect(render('/posts/abc')).toContain('This post is gone')
+    expect(render('/posts/abc')).toContain('<meta name="robots" content="noindex, follow"/>')
     expect(render('/posts/0')).toContain('This post is gone')
   })
 
   it('shows a skeleton while the post loads', () => {
     expect(render('/posts/3')).toContain('aria-label="Loading post"')
+  })
+
+  it('uses public post data in metadata and provides a title-only fallback', () => {
+    const html = render('/posts/2?utm_source=test#comments', post)
+    expect(html).toContain('<title>Release notes - l/backend | Levddit</title>')
+    expect(html).toContain('content="Line one Line two, which a card would cut off after three lines."')
+    expect(html).toContain('property="og:type" content="article"')
+    const titleOnly = render('/posts/2', { ...post, title: 'A <script> & more', content: null, communityName: null })
+    expect(titleOnly).toContain('A &lt;script&gt; &amp; more')
+    expect(titleOnly).toContain('Read A &lt;script&gt; &amp; more on Levddit.')
   })
 })

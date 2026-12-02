@@ -67,9 +67,9 @@ export function ImageCarousel({ images, variant }: ImageCarouselProps) {
           {images.map((image, index) => {
             const picture = (
               <img
-                src={image.url}
+                src={variant === 'card' ? image.previewUrl ?? image.url : image.url}
                 alt={`Attachment ${index + 1} of ${count}`}
-                loading={index === 0 ? undefined : 'lazy'}
+                loading={variant === 'card' || index > 0 ? 'lazy' : undefined}
                 decoding="async"
                 draggable={false}
                 className="size-full object-contain"
