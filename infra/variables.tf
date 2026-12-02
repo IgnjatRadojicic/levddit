@@ -127,7 +127,7 @@ variable "notification_sender_email" {
 variable "ses_verified_recipients" {
   type        = set(string)
   description = "Addresses SES may deliver to while the account is in the SES sandbox. Each owner must click AWS's confirmation link once."
-  default     = ["ignjatradojicic@gmail.com"]
+  default     = ["ignjatradojicic@gmail.com", "ivanovic.marina.003@gmail.com"]
 
   validation {
     condition     = alltrue([for address in var.ses_verified_recipients : can(regex("^[a-z0-9._+-]+@[a-z0-9.-]+\\.[a-z]{2,}$", address))])

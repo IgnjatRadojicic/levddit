@@ -37,10 +37,15 @@
 			<groupId>io.awspring.cloud</groupId>
 			<artifactId>spring-cloud-aws-starter-sqs</artifactId>
 		</dependency>
-		<!-- Sends the ban and welcome emails (EmailConfig). -->
+		<!-- Sends production emails through SES. -->
 		<dependency>
 			<groupId>software.amazon.awssdk</groupId>
 			<artifactId>sesv2</artifactId>
+		</dependency>
+		<!-- Local development sends to the Mailpit SMTP inbox. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-mail</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.cloud</groupId>

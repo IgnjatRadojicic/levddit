@@ -100,6 +100,18 @@ class LoginTests {
                 .andExpect(jsonPath("$.token").isNotEmpty());
     }
 
+    @Test
+    void anUnverifiedAccountCannotLogInEvenWithTheCorrectPassword() throws Exception {
+        User unverified = user("unverified", PASSWORD);
+        unverified.markEmailUnverified();
+        users.save(unverified);
+        MockHttpSession browser = new MockHttpSession();
+
+        login(browser, nextIp(), "unverified@example.test", PASSWORD)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorType").value("INVALID_CREDENTIALS"));
+    }
+
     /** The whole browser journey: authorize, sent to the login page, log in, back to authorize, a code, tokens. */
     @Test
     void loggingInFromTheAuthorizeRedirectEndsWithACodeForThatUser() throws Exception {

@@ -3,6 +3,7 @@ package com.levi9.reddit.notification.client;
 import com.levi9.reddit.notification.config.EmailProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import software.amazon.awssdk.services.sesv2.SesV2Client;
 import software.amazon.awssdk.services.sesv2.model.BadRequestException;
 import software.amazon.awssdk.services.sesv2.model.Content;
@@ -14,11 +15,13 @@ import software.amazon.awssdk.services.sesv2.model.MessageRejectedException;
  * down, network, timeout) is left as it is, so it reaches the listener and SQS retries.
  */
 @Component
+@ConditionalOnProperty(prefix = "app.email", name = "transport", havingValue = "ses", matchIfMissing = true)
 @RequiredArgsConstructor
-public class SesEmailSender {
+public class SesEmailSender implements EmailSender {
     private final SesV2Client ses;
     private final EmailProperties props;
 
+    @Override
     public void send(String to, Email email) {
         try {
             ses.sendEmail(request -> request

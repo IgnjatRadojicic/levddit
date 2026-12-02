@@ -86,9 +86,8 @@ flowchart LR
 - **post-service** handles posts, comments and votes, and stores post images in S3.
 - **notification-service** (port 8084) reads the notification SQS queue and turns in-app events (comments,
   removals, upvote milestones) into rows in its own `notification` schema, applying the user's settings. Local Moto
-  provisions the queue and its dead-letter queue. auth-service already reports bans and registrations, and
-  post-service has the publisher; post-service's event call sites, the bell's endpoints and email sending are not
-  implemented yet (ban and welcome events wait in the dead-letter queue until then).
+  provisions the queue and its dead-letter queue. It sends registration verification, welcome and ban emails.
+  Compose routes email to a local Mailpit inbox; production uses SES.
 - **Each service owns its own schema.** When data belongs to another service, it is stored
   only as an ID. No cross-schema joins.
 
@@ -269,14 +268,15 @@ Moto provides local S3 and creates the `levddit-notifications` SQS queue with a
 `levddit-notifications-dlq` dead-letter queue (redrive after five receives), in `eu-central-1`.
 Producer messages use a UUID `eventId`, event `type`, UTC `occurredAt`, and type-specific `payload`; they must not
 include email addresses. Post-service publishes comment creation, comment removal and upvote milestone events
-(counted by likes, not by score) through its after-commit helper, and auth-service publishes bans and registrations.
-The notification consumer is follow-up work.
+(counted by likes, not by score) through its after-commit helper. Auth-service publishes bans, verification codes and
+verified registrations. The local Mailpit inbox is at http://localhost:8025; SMTP listens on localhost:1025.
 
 | What | Where |
 | --- | --- |
 | Frontend | http://localhost:3000 |
 | Gateway | http://localhost:8080 |
 | PostgreSQL | localhost:5432 |
+| Mailpit inbox | http://localhost:8025 |
 
 Run the backend tests with `./mvnw verify`. The tests use Testcontainers against a real Postgres,
 so Docker must be running.

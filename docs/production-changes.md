@@ -275,7 +275,12 @@ picking up RDS password rotations.
 - **Production:** Terraform sets `NOTIFICATION_SENDER_EMAIL` on notification-service. Its task role may call
   `ses:SendEmail` only with that address as the sender.
 - The account is in the SES sandbox: it delivers only to addresses listed in `ses_verified_recipients`, at most 200
-  emails a day. An email to anyone else is rejected, so notification-service must treat that as a permanent failure,
-  not retry it.
+  emails a day. The set currently includes the project test recipients; each owner must click SES's verification link
+  after Terraform creates the identity. Production access removes the recipient allowlist restriction.
+- `ivanovic.marina.003@gmail.com` is included as a sandbox test recipient in Terraform. After apply, its owner must
+  use AWS's 24-hour identity confirmation link before SES can deliver to it.
 - **After an apply that adds an address:** AWS emails it a confirmation link, valid for 24 hours. Its owner clicks it
   once. Until then SES won't send from or to that address.
+- Public registration sends a six-digit verification code, valid for 15 minutes. Auth-service stores only its BCrypt
+  hash and blocks password login until verification. Local Compose routes SMTP to Mailpit (`http://localhost:8025`),
+  so codes are visible in the local inbox; production continues to use SES.

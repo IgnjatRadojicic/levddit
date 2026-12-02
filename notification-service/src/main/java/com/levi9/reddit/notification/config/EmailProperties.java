@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.net.URI;
 
 /**
- * The ban and welcome emails, bound from {@code app.email.*}. {@code senderName} is an optional display name for the
+ * Notification emails, bound from {@code app.email.*}. {@code senderName} is an optional display name for the
  * From header (empty: the plain address). {@code endpoint} is set only for Moto (dev profile and tests); on AWS it is
  * empty and the SDK talks to real SES.
  */

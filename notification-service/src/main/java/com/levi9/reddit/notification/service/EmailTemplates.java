@@ -3,10 +3,12 @@ package com.levi9.reddit.notification.service;
 import com.levi9.reddit.notification.client.Email;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import java.nio.charset.StandardCharsets;
+import java.net.URLEncoder;
 import org.springframework.web.util.HtmlUtils;
 
 /**
- * The ban and welcome emails: subject, HTML body and a plain-text body. HTML in the frontend's dark theme, built with
+ * Notification email content: subject, HTML body and a plain-text body. HTML in the frontend's dark theme, built with
  * tables and inline styles because email clients ignore most modern CSS. Every value that comes from a person (the
  * username, the ban reason) is HTML-escaped, so it can never add markup or links to an email sent from our address.
  * The subject and the text body are not HTML, so they use the values as written.
@@ -35,6 +37,27 @@ public class EmailTemplates {
 
                 Open levddit: %s
                 """.formatted(username, publicUrl));
+    }
+
+    public Email verification(String email, String code) {
+        String verificationUrl = publicUrl + "/signup?verify=1&email="
+                + URLEncoder.encode(email, StandardCharsets.UTF_8);
+        return new Email(
+                "Your levddit verification code",
+                layout("Verify your email address", """
+                        <p style="margin:0 0 16px">Enter this code to verify your email address:</p>
+                        <p style="margin:0 0 16px;font-size:30px;font-weight:700;letter-spacing:8px;color:#ffffff">%s</p>
+                        <p style="margin:0 0 16px">The code expires in 15 minutes. If you did not request it, you can ignore this email.</p>
+                        <p style="margin:24px 0 0"><a href="%s" style="color:#ffffff">Open verification page</a></p>
+                        """.formatted(code, HtmlUtils.htmlEscape(verificationUrl)), null),
+                """
+                Your levddit verification code is %s.
+
+                Enter this code to verify your email address. It expires in 15 minutes.
+                If you did not request it, you can ignore this email.
+
+                Open the verification page: %s
+                """.formatted(code, verificationUrl));
     }
 
     /** No button: a banned user can't sign in, so a link to the site would only lead to a failed login. */

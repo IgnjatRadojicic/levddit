@@ -105,6 +105,15 @@ class NotificationListenerTest {
     }
 
     @Test
+    void anEmailVerificationCodeReachesTheEmailService() {
+        listener.receive(event("EMAIL_VERIFICATION", """
+                {"userId":42,"code":"012345"}"""));
+
+        verify(emails).emailVerification(any(), eq(new EmailVerificationPayload(42L, "012345")));
+        verifyNoInteractions(notifications);
+    }
+
+    @Test
     void aBanWithoutAReasonIsRejected() {
         assertThatThrownBy(() -> listener.receive(event("USER_BANNED", """
                 {"userId":42,"username":"marko"}""")))

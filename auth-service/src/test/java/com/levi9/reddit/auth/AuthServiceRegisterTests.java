@@ -34,9 +34,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Register, against real Postgres, following the agreed rules (workspace DECISIONS.md, 2026-11-18):
- * a new account is a USER and gets no tokens (the frontend logs in next); a taken username may be named; a taken email
- * must never be named. Each call commits, and results are read back from the database. A public registration, and
- * only that, is reported on the notification queue (Moto) for the welcome email.
+ * a new public account stays unverified until its code is consumed; a taken username may be named; a taken email must
+ * never be named. Each call commits, and results are read back from the database. Verification and welcome events
+ * reach the notification queue (Moto) only at their respective transaction commits.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -74,21 +74,50 @@ class AuthServiceRegisterTests {
     }
 
     @Test
-    void aRegistrationIsReportedForTheWelcomeEmail() {
+    void aRegistrationSendsVerificationAndTheWelcomeOnlyAfterItIsConfirmed() {
         User created = auth.register(request("welcome_ana", "ana@example.test"));
 
-        JsonNode payload = queue.awaitEvent("USER_REGISTERED", "welcome_ana").get("payload");
+        JsonNode message = queue.awaitEvent("EMAIL_VERIFICATION", created.getId());
+        JsonNode payload = message.get("payload");
         assertThat(payload.get("userId").asLong()).isEqualTo(created.getId());
-        assertThat(payload.propertyNames()).containsExactlyInAnyOrder("userId", "username"); // never the email
+        assertThat(payload.propertyNames()).containsExactlyInAnyOrder("userId", "code");
+        assertThat(payload.get("code").asString()).matches("\\d{6}");
+        assertThat(created.isVerified()).isFalse();
+        assertThat(created.getVerificationCodeHash()).doesNotContain(payload.get("code").asString());
+
+        assertThat(auth.verifyEmail("ana@example.test", payload.get("code").asString())).isTrue();
+        JsonNode welcome = queue.awaitEvent("USER_REGISTERED", "welcome_ana").get("payload");
+        assertThat(welcome.propertyNames()).containsExactlyInAnyOrder("userId", "username");
+        assertThat(users.findById(created.getId()).orElseThrow().isVerified()).isTrue();
+        assertThat(auth.verifyEmail("ana@example.test", payload.get("code").asString())).isFalse();
+    }
+
+    @Test
+    void incorrectVerificationAttemptsInvalidateTheCodeAndResendIssuesANewOne() {
+        User created = auth.register(request("verify_ana", "verify@example.test"));
+        JsonNode first = queue.awaitEvent("EMAIL_VERIFICATION", created.getId()).get("payload");
+        String oldHash = created.getVerificationCodeHash();
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            assertThat(auth.verifyEmail("verify@example.test", "000000")).isFalse();
+        }
+        assertThat(users.findById(created.getId()).orElseThrow().getVerificationCodeHash()).isNull();
+        assertThat(auth.verifyEmail("verify@example.test", first.get("code").asString())).isFalse();
+
+        auth.resendVerification("verify@example.test");
+        JsonNode resent = queue.awaitEvent("EMAIL_VERIFICATION", created.getId()).get("payload");
+        assertThat(users.findById(created.getId()).orElseThrow().getVerificationCodeHash()).isNotEqualTo(oldHash);
+        assertThat(auth.verifyEmail("verify@example.test", resent.get("code").asString())).isTrue();
     }
 
     @Test
     void aRejectedRegistrationIsNotReported() {
-        auth.register(request("taken", "first@example.test"));
-        queue.awaitEvent("USER_REGISTERED", "taken");
+        User first = auth.register(request("taken", "first@example.test"));
+        queue.awaitEvent("EMAIL_VERIFICATION", first.getId());
 
         assertThatThrownBy(() -> auth.register(request("TAKEN", "second@example.test")))
                 .isInstanceOf(ConflictException.class);
+        queue.assertNoEvent("EMAIL_VERIFICATION", first.getId(), Duration.ofSeconds(2));
         queue.assertNoEvent("USER_REGISTERED", "TAKEN", Duration.ofSeconds(2));
     }
 

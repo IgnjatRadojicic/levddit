@@ -1,5 +1,5 @@
 # Local run: docker compose up --build
-# React -> gateway -> services -> Postgres. The frontend, gateway, Postgres and Moto are published to the host.
+# React -> gateway -> services -> Postgres. Mailpit is the local SMTP sink; no real email is sent.
 # Database settings shared by every service (merged with <<: *db-env).
 x-db-env: &db-env
   SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-reddit}
@@ -54,19 +54,23 @@ services:
       AWS_DEFAULT_REGION: ${AWS_REGION:-eu-central-1}
       NOTIFICATION_QUEUE_NAME: ${NOTIFICATION_QUEUE_NAME:-levddit-notifications}
       NOTIFICATION_DLQ_NAME: ${NOTIFICATION_DLQ_NAME:-levddit-notifications-dlq}
-      NOTIFICATION_SENDER_EMAIL: ${NOTIFICATION_SENDER_EMAIL:-levddit@gmail.com}   # registered in Moto's SES (init-ses.py)
     ports:
       - "5000:5000"
     volumes:
       - ./docker/moto/moto-entrypoint.sh:/opt/moto-entrypoint.sh:ro
       - ./docker/moto/init-sqs.py:/opt/init-sqs.py:ro
-      - ./docker/moto/init-ses.py:/opt/init-ses.py:ro
       - ./docker/moto/healthcheck-sqs.py:/opt/healthcheck-sqs.py:ro
     healthcheck:
       test: ["CMD", "python", "/opt/healthcheck-sqs.py"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    ports:
+      - "1025:1025"
+      - "8025:8025"
 
   post-service:
     build: ./post-service
@@ -96,13 +100,15 @@ services:
       AWS_REGION: ${AWS_REGION:-eu-central-1}
       NOTIFICATION_QUEUE_NAME: ${NOTIFICATION_QUEUE_NAME:-levddit-notifications}
       APP_SQS_ENDPOINT: http://moto:5000
-      APP_SES_ENDPOINT: http://moto:5000   # Moto, a fake SES for the ban and welcome emails; local only
+      APP_SMTP_HOST: mailpit
       AUTH_SERVICE_URL: http://auth-service:8081   # /internal email lookups
     depends_on:
       postgres:
         condition: service_healthy
       moto:
         condition: service_healthy
+      mailpit:
+        condition: service_started
       auth-service:
         condition: service_started
 

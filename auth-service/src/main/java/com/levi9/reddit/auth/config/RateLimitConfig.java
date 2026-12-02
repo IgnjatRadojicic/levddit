@@ -31,5 +31,9 @@ class RateLimitConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new RateLimitInterceptor(new RateLimiter(limits.register(), clock)))
                 .addPathPatterns("/api/auth/register");
+        registry.addInterceptor(new RateLimitInterceptor(new RateLimiter(limits.verifyEmail(), clock)))
+                .addPathPatterns("/api/auth/verify-email");
+        registry.addInterceptor(new RateLimitInterceptor(new RateLimiter(limits.resendVerification(), clock)))
+                .addPathPatterns("/api/auth/resend-verification");
     }
 }

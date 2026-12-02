@@ -9,7 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Receives every message on the notification queue and turns it into one call: {@link NotificationService} for the
- * in-app types, {@link EmailService} for the ban and welcome emails.
+ * in-app types, {@link EmailService} for verification, ban and welcome emails.
  * Returning normally confirms the message (SQS deletes it); throwing leaves it on the queue, so SQS delivers it again
  * after the visibility timeout and moves it to the dead-letter queue after five receives. Broken JSON, a missing
  * field and a type without a handler all throw, so they end up there instead of becoming a wrong row.
@@ -34,6 +34,7 @@ class NotificationListener {
             case "POST_MILESTONE" -> notifications.postMilestone(message, payload(message, PostMilestonePayload.class));
             case "USER_BANNED" -> emails.userBanned(message, payload(message, UserBannedPayload.class));
             case "USER_REGISTERED" -> emails.userRegistered(message, payload(message, UserRegisteredPayload.class));
+            case "EMAIL_VERIFICATION" -> emails.emailVerification(message, payload(message, EmailVerificationPayload.class));
             default -> throw new UnhandledNotificationException(message.eventId(), message.type());
         }
     }

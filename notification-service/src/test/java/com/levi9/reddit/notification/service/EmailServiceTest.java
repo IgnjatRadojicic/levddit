@@ -21,6 +21,7 @@ import com.levi9.reddit.notification.entity.EmailType;
 import com.levi9.reddit.notification.event.NotificationMessage;
 import com.levi9.reddit.notification.event.UserBannedPayload;
 import com.levi9.reddit.notification.event.UserRegisteredPayload;
+import com.levi9.reddit.notification.event.EmailVerificationPayload;
 import com.levi9.reddit.notification.repository.EmailRepository;
 import java.time.Instant;
 import java.util.Optional;
@@ -70,6 +71,16 @@ class EmailServiceTest {
         service.userRegistered(message("USER_REGISTERED"), new UserRegisteredPayload(42L, "marko"));
 
         verify(emails).claim(EVENT, 42L, EmailType.USER_REGISTERED);
+        verify(ses).send(eq("marko@example.test"), any());
+    }
+
+    @Test
+    void aVerificationCodeIsEmailedAndRecorded() {
+        when(users.findForEmail(42L)).thenReturn(Optional.of(MARKO));
+
+        service.emailVerification(message("EMAIL_VERIFICATION"), new EmailVerificationPayload(42L, "012345"));
+
+        verify(emails).claim(EVENT, 42L, EmailType.EMAIL_VERIFICATION);
         verify(ses).send(eq("marko@example.test"), any());
     }
 

@@ -1,6 +1,7 @@
 package com.levi9.reddit.auth.config;
 
 import com.levi9.reddit.auth.dto.RegisterDTO;
+import com.levi9.reddit.auth.entity.UserRole;
 import com.levi9.reddit.auth.exception.ConflictException;
 import com.levi9.reddit.auth.repository.UserRepository;
 import com.levi9.reddit.auth.service.AuthService;
@@ -46,7 +47,7 @@ class DevAdminAccount {
                 return;
             }
             try {
-                transaction.executeWithoutResult(status -> auth.register(account).grantAdmin());
+                transaction.executeWithoutResult(status -> auth.createByAdmin(account, UserRole.ADMIN));
                 log.info("Created dev admin account {}", admin.email());
             } catch (ConflictException e) {   // e.g. the username belongs to another account
                 log.warn("Dev admin account {} not created: {}", admin.email(), e.getMessage());

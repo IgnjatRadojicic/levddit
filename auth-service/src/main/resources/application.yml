@@ -73,3 +73,9 @@ app:
     register:
       requests: 30
       per: 1h
+    verify-email:
+      requests: 10
+      per: 1h
+    resend-verification:
+      requests: 3
+      per: 1h
