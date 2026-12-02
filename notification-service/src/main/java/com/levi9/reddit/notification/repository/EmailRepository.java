@@ -13,17 +13,14 @@ import java.util.UUID;
 public class EmailRepository {
     private final JdbcClient jdbc;
 
-    /** Whether the email for this event already went out. */
-    public boolean isSent(UUID eventId) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM emails WHERE event_id = :eventId)")
-                .param("eventId", eventId)
-                .query(Boolean.class)
-                .single();
-    }
-
-    /** Records a sent email. A second record for the same event (two copies handled at once) is ignored. */
-    public void recordSent(UUID eventId, long recipientId, EmailType type) {
-        jdbc.sql("""
+    /**
+     * Claims the email for this event: true if this caller inserted the row and may send, false if the email already
+     * went out. Must run in the transaction that also sends. While that transaction is open, a second claim for the
+     * same event waits on the unique index, then gets false if the first committed (sent) or true if it rolled back
+     * (not sent). Two copies of one message therefore never both reach SES.
+     */
+    public boolean claim(UUID eventId, long recipientId, EmailType type) {
+        int inserted = jdbc.sql("""
                         INSERT INTO emails (event_id, recipient_id, type) VALUES (:eventId, :recipientId, :type)
                         ON CONFLICT (event_id) DO NOTHING
                         """)
@@ -31,5 +28,6 @@ public class EmailRepository {
                 .param("recipientId", recipientId)
                 .param("type", type.name())
                 .update();
+        return inserted == 1;
     }
 }

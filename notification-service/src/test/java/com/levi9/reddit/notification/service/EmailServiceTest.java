@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -26,7 +25,9 @@ import com.levi9.reddit.notification.repository.EmailRepository;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionOperations;
 import software.amazon.awssdk.services.sesv2.model.TooManyRequestsException;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -43,8 +44,14 @@ class EmailServiceTest {
     private final EmailRepository emails = mock(EmailRepository.class);
     private final UserDirectory users = mock(UserDirectory.class);
     private final SesEmailSender ses = mock(SesEmailSender.class);
-    private final EmailService service =
-            new EmailService(emails, users, new EmailTemplates("https://levddit.example"), ses);
+    // No real transaction here: the claim and its rollback against Postgres are tested in EmailSendingTests.
+    private final EmailService service = new EmailService(emails, users, new EmailTemplates("https://levddit.example"),
+            ses, TransactionOperations.withoutTransaction());
+
+    @BeforeEach
+    void theEventIsNotEmailedYet() {
+        when(emails.claim(any(), anyLong(), any())).thenReturn(true);
+    }
 
     @Test
     void aBanIsEmailedAndRecorded() {
@@ -52,8 +59,8 @@ class EmailServiceTest {
 
         service.userBanned(BAN, BANNED);
 
+        verify(emails).claim(EVENT, 42L, EmailType.USER_BANNED);
         verify(ses).send(eq("marko@example.test"), any());
-        verify(emails).recordSent(EVENT, 42L, EmailType.USER_BANNED);
     }
 
     @Test
@@ -62,18 +69,17 @@ class EmailServiceTest {
 
         service.userRegistered(message("USER_REGISTERED"), new UserRegisteredPayload(42L, "marko"));
 
+        verify(emails).claim(EVENT, 42L, EmailType.USER_REGISTERED);
         verify(ses).send(eq("marko@example.test"), any());
-        verify(emails).recordSent(EVENT, 42L, EmailType.USER_REGISTERED);
     }
 
     @Test
     void anEventAlreadyEmailedIsNotSentAgain() {
-        when(emails.isSent(EVENT)).thenReturn(true);
+        when(emails.claim(any(), anyLong(), any())).thenReturn(false);
 
         service.userBanned(BAN, BANNED);
 
         verifyNoInteractions(users, ses);
-        verify(emails, never()).recordSent(any(), anyLong(), any());
     }
 
     @Test
@@ -83,17 +89,14 @@ class EmailServiceTest {
         assertThatCode(() -> service.userBanned(BAN, BANNED)).doesNotThrowAnyException();
 
         verifyNoInteractions(ses);
-        verify(emails, never()).recordSent(any(), anyLong(), any());
     }
 
     @Test
     void aRejectedAddressIsSkippedWithoutARetry() {
         when(users.findForEmail(42L)).thenReturn(Optional.of(MARKO));
-        doThrow(new EmailRejectedException(new RuntimeException("not verified"))).when(ses).send(anyString(), any());
+        doThrow(new EmailRejectedException("MessageRejected", "req-1")).when(ses).send(anyString(), any());
 
         assertThatCode(() -> service.userBanned(BAN, BANNED)).doesNotThrowAnyException();
-
-        verify(emails, never()).recordSent(any(), anyLong(), any());
     }
 
     @Test
@@ -106,13 +109,11 @@ class EmailServiceTest {
     }
 
     @Test
-    void sesThrottlingIsRetriedAndNothingIsRecorded() {
+    void sesThrottlingIsRetried() {
         when(users.findForEmail(42L)).thenReturn(Optional.of(MARKO));
         doThrow(TooManyRequestsException.builder().message("slow down").build()).when(ses).send(anyString(), any());
 
         assertThatThrownBy(() -> service.userBanned(BAN, BANNED)).isInstanceOf(TooManyRequestsException.class);
-
-        verify(emails, never()).recordSent(any(), anyLong(), any());
     }
 
     private static NotificationMessage message(String type) {

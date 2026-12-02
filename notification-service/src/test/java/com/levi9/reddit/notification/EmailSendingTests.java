@@ -5,6 +5,9 @@ import static org.mockito.Mockito.when;
 
 import com.levi9.reddit.notification.client.Recipient;
 import com.levi9.reddit.notification.client.UserDirectory;
+import com.levi9.reddit.notification.event.NotificationMessage;
+import com.levi9.reddit.notification.event.UserBannedPayload;
+import com.levi9.reddit.notification.service.EmailService;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -15,6 +18,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,6 +49,8 @@ class EmailSendingTests {
     @Autowired JsonMapper json;
     @Autowired GenericContainer<?> moto;
     @Value("${app.notifications.queue-name}") String queueName;
+
+    @Autowired EmailService emailService;
 
     @MockitoBean UserDirectory users;
 
@@ -88,6 +98,36 @@ class EmailSendingTests {
         awaitEmptyQueue();
         send(ban);
         awaitEmptyQueue();
+
+        assertThat(emailsTo(address)).hasSize(1);
+        assertThat(rowsFor(eventId)).isEqualTo(1);
+    }
+
+    /**
+     * Two copies of one message handled at the same moment: the lookup is slowed down so both are in flight together.
+     * The second waits on the first's claim and then skips, so only one email reaches SES.
+     */
+    @Test
+    void twoCopiesHandledAtTheSameMomentSendOneEmail() throws Exception {
+        String address = unique("concurrent");
+        when(users.findForEmail(45L)).thenAnswer(invocation -> {
+            Thread.sleep(500);
+            return Optional.of(new Recipient("marko", address));
+        });
+        UUID eventId = UUID.randomUUID();
+        var message = new NotificationMessage(eventId, "USER_BANNED", Instant.now(), json.createObjectNode());
+        var payload = new UserBannedPayload(45L, "marko", "Spam");
+        var start = new CountDownLatch(1);
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            List<Future<?>> copies = List.of(
+                    pool.submit(() -> { start.await(); emailService.userBanned(message, payload); return null; }),
+                    pool.submit(() -> { start.await(); emailService.userBanned(message, payload); return null; }));
+            start.countDown();
+            for (Future<?> copy : copies) {
+                copy.get(15, TimeUnit.SECONDS);
+            }
+        }
 
         assertThat(emailsTo(address)).hasSize(1);
         assertThat(rowsFor(eventId)).isEqualTo(1);
