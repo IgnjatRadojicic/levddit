@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Bell, CheckCheck, MessageCircle, Radio, TrendingUp } from 'lucide-react'
-import { Link } from 'react-router'
+import { Bell, CheckCheck, MessageCircle, TrendingUp } from 'lucide-react'
+import { Link, useNavigate } from 'react-router'
 import { useUrlPage } from '@/shared/hooks/useUrlPage'
 import { Pagination } from '@/shared/ui/Pagination'
 import { useStayOnExistingPage } from '@/features/posts/pastLastPage'
-import { useNotifications } from '@/features/notifications/NotificationContext'
+import { useNotificationList, useNotifications } from '@/features/notifications/NotificationContext'
 import type { NotificationItem } from '@/features/notifications/NotificationContext'
 import { routes } from '@/shared/config/routes'
 import { relativeTime } from '@/shared/lib/relativeTime'
@@ -13,7 +13,15 @@ type Filter = 'all' | 'unread'
 const PAGE_SIZE = 5
 const scrollToTop = () => window.scrollTo({ top: 0 })
 
-function NotificationRow({ notification, onRead }: { notification: NotificationItem; onRead: () => void }) {
+function NotificationRow({
+  notification,
+  onRead,
+  onOpen,
+}: {
+  notification: NotificationItem
+  onRead: () => Promise<void>
+  onOpen: () => void
+}) {
   return (
     <li className={`flex items-start gap-4 border-b border-line px-4 py-5 last:border-b-0 sm:px-6 ${notification.read ? 'bg-(--notification-read-bg)' : 'bg-(--notification-unread-bg)'}`}>
       <span className="mt-0.5 grid size-10 flex-none place-items-center rounded-full bg-surface text-accent">
@@ -25,7 +33,10 @@ function NotificationRow({ notification, onRead }: { notification: NotificationI
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <Link
             to={notification.postId ? routes.post(notification.postId) : routes.notifications}
-            onClick={onRead}
+            onClick={event => {
+              event.preventDefault()
+              onOpen()
+            }}
             className="text-small font-semibold text-ink hover:text-accent"
           >
             {notification.title}
@@ -36,7 +47,7 @@ function NotificationRow({ notification, onRead }: { notification: NotificationI
         </div>
         <p className="mt-1 text-small leading-relaxed text-muted">{notification.description}</p>
         {!notification.read && (
-          <button type="button" onClick={onRead} className="mt-2 cursor-pointer text-label font-medium text-accent hover:underline">
+          <button type="button" onClick={() => { void onRead().catch(() => undefined) }} className="mt-2 cursor-pointer text-label font-medium text-accent hover:underline">
             Mark as read
           </button>
         )}
@@ -47,13 +58,40 @@ function NotificationRow({ notification, onRead }: { notification: NotificationI
 }
 
 export function NotificationsPage() {
-  const { notifications, unreadCount, markRead, markAllRead, receiveNotification } = useNotifications()
+  const {
+    authenticated,
+    userLoading,
+    unreadCount,
+    unreadLoading,
+    unreadError,
+    markRead,
+    markAllRead,
+    actionError,
+  } = useNotifications()
   const [filter, setFilter] = useState<Filter>('all')
   const [page, setPage] = useUrlPage(scrollToTop)
-  const filtered = filter === 'unread' ? notifications.filter(notification => !notification.read) : notifications
-  const totalPages = Math.ceil(filtered.length / PAGE_SIZE)
-  useStayOnExistingPage(page, totalPages, false, setPage)
-  const visible = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+  const navigate = useNavigate()
+  const notificationPage = useNotificationList({ page, size: PAGE_SIZE, unreadOnly: filter === 'unread' })
+  const totalPages = notificationPage.data?.totalPages
+  const visible = notificationPage.data?.content ?? []
+  useStayOnExistingPage(page, totalPages, notificationPage.isPlaceholderData, setPage)
+
+  async function openNotification(notification: NotificationItem) {
+    try {
+      await markRead(notification.id)
+      navigate(routes.post(notification.postId))
+    } catch {
+      // The action error is rendered below; do not navigate if marking the notification failed.
+    }
+  }
+
+  async function markAll() {
+    try {
+      await markAllRead()
+    } catch {
+      // The action error is rendered below.
+    }
+  }
 
   function changeFilter(next: Filter) {
     setFilter(next)
@@ -66,10 +104,16 @@ export function NotificationsPage() {
         <div>
           <p className="text-label font-semibold uppercase tracking-wide text-accent">Your activity</p>
           <h1 id="notifications-title" className="mt-1 text-h2">Notifications</h1>
-          <p className="mt-1 text-small text-muted">{unreadCount ? `${unreadCount} unread` : 'You’re all caught up.'}</p>
+          <p className="mt-1 text-small text-muted">
+            {unreadLoading
+              ? 'Loading unread count…'
+              : unreadCount === undefined
+                ? 'Unread count unavailable'
+                : unreadCount ? `${unreadCount} unread` : 'You’re all caught up.'}
+          </p>
         </div>
-        {unreadCount > 0 && (
-          <button type="button" onClick={markAllRead} className="inline-flex items-center gap-2 rounded-btn px-3 py-2 text-small font-medium text-accent hover:bg-surface">
+        {unreadCount !== undefined && unreadCount > 0 && (
+          <button type="button" onClick={() => { void markAll() }} className="inline-flex items-center gap-2 rounded-btn px-3 py-2 text-small font-medium text-accent hover:bg-surface">
             <CheckCheck className="size-4" aria-hidden="true" />
             Mark all as read
           </button>
@@ -95,22 +139,42 @@ export function NotificationsPage() {
         </Link>
       </div>
 
+      {actionError && <p role="alert" className="text-small text-danger">{actionError}</p>}
+      {unreadError && <p role="alert" className="text-small text-danger">Unread count could not be loaded: {unreadError}</p>}
+
       {visible.length ? (
         <>
           <ul className="overflow-hidden rounded-lg border border-line bg-bg" aria-label="Your notifications">
             {visible.map(notification => (
-              <NotificationRow key={notification.id} notification={notification} onRead={() => markRead(notification.id)} />
+              <NotificationRow
+                key={notification.id}
+                notification={notification}
+                onRead={() => markRead(notification.id)}
+                onOpen={() => { void openNotification(notification) }}
+              />
             ))}
           </ul>
           <Pagination
             page={page}
-            totalPages={totalPages}
-            totalElements={filtered.length}
+            totalPages={totalPages ?? 0}
+            totalElements={notificationPage.data?.totalElements ?? 0}
             itemLabel="notifications"
             label="Notification pages"
             onChange={setPage}
           />
         </>
+      ) : userLoading || (authenticated && notificationPage.isPending) ? (
+        <p role="status" className="rounded-lg border border-line bg-bg px-6 py-12 text-center text-small text-muted">
+          Loading notifications…
+        </p>
+      ) : notificationPage.isError ? (
+        <p role="alert" className="rounded-lg border border-line bg-bg px-6 py-12 text-center text-small text-danger">
+          Could not load notifications. Please try again.
+        </p>
+      ) : !authenticated ? (
+        <p className="rounded-lg border border-line bg-bg px-6 py-12 text-center text-small text-muted">
+          Log in to see your notifications.
+        </p>
       ) : (
         <div className="rounded-lg border border-line bg-bg px-6 py-12 text-center">
           <Bell className="mx-auto size-8 text-muted" aria-hidden="true" />
@@ -119,24 +183,6 @@ export function NotificationsPage() {
         </div>
       )}
 
-      <aside className="rounded-lg border border-dashed border-line-strong bg-bg p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
-        <div>
-          <p className="text-small font-semibold text-ink">Preview a live notification</p>
-          <p className="mt-1 text-label text-muted">Demo only — this creates a local sample and shows the popup.</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => receiveNotification({
-            title: 'New comment on your post',
-            description: 'colleague_three replied: “This is a great question — thanks for sharing!”',
-            postId: 3,
-          })}
-          className="mt-3 inline-flex flex-none items-center justify-center gap-2 rounded-btn border border-line-strong px-3 py-2 text-small font-semibold text-ink hover:bg-surface sm:mt-0"
-        >
-          <Radio className="size-4" aria-hidden="true" />
-          Send test notification
-        </button>
-      </aside>
     </section>
   )
 }

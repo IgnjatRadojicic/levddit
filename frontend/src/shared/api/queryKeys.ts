@@ -2,6 +2,7 @@ import type { AdminCommunityFilters, AdminUserFilters } from './admin'
 import type { PageParams } from './contracts/common'
 import type { CommunityListParams } from './contracts/communities'
 import type { FollowingPostParams, PostListParams, TopPeriod } from './contracts/posts'
+import type { NotificationListParams } from './contracts/notifications'
 
 /**
  * Every TanStack Query key in one place. A key names a piece of server data, and the cache stores one
@@ -64,5 +65,12 @@ export const queryKeys = {
     comments: (postId: number, page: number) => ['posts', 'detail', postId, 'comments', page] as const,
     commentPages: (postId: number) => ['posts', 'detail', postId, 'comments'] as const,
     commentVotes: (postId: number) => ['comment-vote', postId] as const,
+  },
+  notifications: {
+    all: ['notifications'] as const,
+    lists: (userId: number | null) => ['notifications', 'list', userId] as const,
+    list: (userId: number | null, params: NotificationListParams) => ['notifications', 'list', userId, params] as const,
+    unreadCount: (userId: number | null) => ['notifications', 'unread-count', userId] as const,
+    preferences: (userId: number | null) => ['notifications', 'preferences', userId] as const,
   },
 }
