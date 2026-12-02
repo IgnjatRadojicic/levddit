@@ -60,13 +60,13 @@ export interface ModerationComment {
 }
 
 const communityPath = (name: string) => `/api/communities/${encodeURIComponent(name)}`
-const banPath = (username: string) => `/api/admin/users/${encodeURIComponent(username)}/ban`
+const banPath = (username: string) => `/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/${encodeURIComponent(username)}/ban`
 
 /** Admin writes use the gateway session and CSRF handling, never the mock session. */
 export const adminApi = {
-  updateUser: (username: string, body: AdminUpdateUserRequest) => http<UserProfileResponse>(`/api/admin/users/${encodeURIComponent(username)}`, { method: 'PATCH', body }),
-  createUser: (body: AdminCreateUserRequest) => http<UserProfileResponse>('/api/admin/users', { method: 'POST', body }),
-  users: (filters: AdminUserFilters) => http<PageResponse<AdminUser>>('/api/admin/users', { query: { ...filters } }),
+  updateUser: (username: string, body: AdminUpdateUserRequest) => http<UserProfileResponse>(`/api/admin-fe688886cb2275170b37ed4b5cdbad21/users/${encodeURIComponent(username)}`, { method: 'PATCH', body }),
+  createUser: (body: AdminCreateUserRequest) => http<UserProfileResponse>('/api/admin-fe688886cb2275170b37ed4b5cdbad21/users', { method: 'POST', body }),
+  users: (filters: AdminUserFilters) => http<PageResponse<AdminUser>>('/api/admin-fe688886cb2275170b37ed4b5cdbad21/users', { query: { ...filters } }),
   communities: ({ status, ...filters }: AdminCommunityFilters) => http<PageResponse<AdminCommunity>>('/api/communities', {
     query: { ...filters, inactive: status === 'active' ? 'false' : status === 'inactive' ? 'true' : 'all' },
   }),

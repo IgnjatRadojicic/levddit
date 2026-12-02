@@ -3,11 +3,6 @@ import { COMMUNITY_PATTERN, POST_PATTERN, routes, SUBMIT_PATTERN, USER_PATTERN }
 import { HomePage } from '@/pages/home/HomePage'
 import { DiscoverPage } from '@/pages/communities/DiscoverPage'
 import { CommunityPage } from '@/pages/community/CommunityPage'
-import { AdminLayout } from '@/pages/admin/AdminLayout'
-import { AdminCommunitiesPage } from '@/pages/admin/AdminCommunitiesPage'
-import { AdminUsersPage } from '@/pages/admin/AdminUsersPage'
-import { AdminPostsPage } from '@/pages/admin/AdminPostsPage'
-import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage'
 import { ProfilePage } from '@/pages/profile/ProfilePage'
 import { ChangePasswordPage } from '@/pages/profile/ChangePasswordPage'
 import { DeleteAccountPage } from '@/pages/profile/DeleteAccountPage'
@@ -34,16 +29,6 @@ export const router = createBrowserRouter([
         element: <ForumLayout />,
         children: [
           { index: true, element: <HomePage /> },
-          {
-            path: routes.admin,
-            element: <AdminLayout />,
-            children: [
-              { index: true, element: <AdminDashboardPage /> },
-              { path: routes.adminCommunities, element: <AdminCommunitiesPage /> },
-              { path: routes.adminUsers, element: <AdminUsersPage /> },
-              { path: routes.adminPosts, element: <AdminPostsPage /> },
-            ],
-          },
           { path: routes.profile, element: <ProfilePage /> },
           { path: routes.notificationPreferences, element: <NotificationPreferencesPage /> },
           { path: routes.changePassword, element: <ChangePasswordPage /> },

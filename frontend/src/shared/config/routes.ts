@@ -62,4 +62,4 @@ export const POST_PATTERN = '/posts/:id'
 export const SUBMIT_PATTERN = '/l/:name/submit'
 
 /** Paths that leave the forum app and load another document (or a chain of redirects). */
-export const externalDocuments: readonly string[] = [routes.welcome, routes.login]
+export const externalDocuments: readonly string[] = [routes.welcome, routes.login, routes.admin]
