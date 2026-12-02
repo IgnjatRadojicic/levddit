@@ -10,4 +10,5 @@ cleanup() {
 trap cleanup INT TERM
 
 python /opt/init-sqs.py
+python /opt/init-ses.py
 wait "$moto_pid"
