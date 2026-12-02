@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.levi9.reddit.notification.service.EmailService;
 import com.levi9.reddit.notification.service.NotificationService;
 import java.time.Instant;
 import java.util.UUID;
@@ -33,11 +34,12 @@ class NotificationListenerTest {
     private JsonMapper json;
 
     private final NotificationService notifications = mock(NotificationService.class);
+    private final EmailService emails = mock(EmailService.class);
     private NotificationListener listener;
 
     @BeforeEach
     void setUp() {
-        listener = new NotificationListener(json, notifications);
+        listener = new NotificationListener(json, notifications, emails);
     }
 
     @Test
@@ -85,11 +87,29 @@ class NotificationListenerTest {
     }
 
     @Test
-    void emailTypesAreLeftForTheEmailSender() {
-        assertThatThrownBy(() -> listener.receive(event("USER_BANNED", """
-                {"userId":42,"username":"marko","reason":"Spam"}""")))
-                .isInstanceOf(UnhandledNotificationException.class);
+    void aBanReachesTheEmailServiceWithItsPayload() {
+        listener.receive(event("USER_BANNED", """
+                {"userId":42,"username":"marko","reason":"Spam"}"""));
+
+        verify(emails).userBanned(any(), eq(new UserBannedPayload(42L, "marko", "Spam")));
         verifyNoInteractions(notifications);
+    }
+
+    @Test
+    void aRegistrationReachesTheEmailService() {
+        listener.receive(event("USER_REGISTERED", """
+                {"userId":42,"username":"marko"}"""));
+
+        verify(emails).userRegistered(any(), eq(new UserRegisteredPayload(42L, "marko")));
+        verifyNoInteractions(notifications);
+    }
+
+    @Test
+    void aBanWithoutAReasonIsRejected() {
+        assertThatThrownBy(() -> listener.receive(event("USER_BANNED", """
+                {"userId":42,"username":"marko"}""")))
+                .hasStackTraceContaining("reason");
+        verifyNoInteractions(emails);
     }
 
     @Test
@@ -97,7 +117,7 @@ class NotificationListenerTest {
         assertThatThrownBy(() -> listener.receive(event("SOMETHING_NEW", "{}")))
                 .isInstanceOf(UnhandledNotificationException.class)
                 .hasMessageContaining("SOMETHING_NEW");
-        verifyNoInteractions(notifications);
+        verifyNoInteractions(notifications, emails);
     }
 
     @Test
