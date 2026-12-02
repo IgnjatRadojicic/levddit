@@ -1,8 +1,11 @@
 package com.levi9.reddit.auth.service;
 
 import com.levi9.reddit.auth.dto.AdminUserDTO;
+import com.levi9.reddit.auth.dto.InternalUserDTO;
 import com.levi9.reddit.auth.dto.PageDTO;
 import com.levi9.reddit.auth.entity.UserRole;
+import com.levi9.reddit.auth.exception.ErrorType;
+import com.levi9.reddit.auth.exception.NotFoundException;
 import com.levi9.reddit.auth.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -26,5 +29,17 @@ public class UserDirectoryService {
                 u.getEmail(), u.getFirstName(), u.getLastName(), u.getRole(), u.isBanned(), u.isDeleted(),
                 u.getBanReason(), u.getBannedAt(), u.getCreatedAt())).toList();
         return new PageDTO<>(content, results.getNumber(), results.getSize(), results.getTotalElements(), results.getTotalPages());
+    }
+
+    /**
+     * The address to email a user at. A banned user is still found (the ban email goes to them); a deleted one is not:
+     * their account is gone, so there is no one to write to.
+     */
+    @Transactional(readOnly = true)
+    public InternalUserDTO getForEmail(long id) {
+        return users.findById(id)
+                .filter(user -> !user.isDeleted())
+                .map(user -> new InternalUserDTO(user.getId(), user.getUsername(), user.getEmail()))
+                .orElseThrow(() -> new NotFoundException(ErrorType.USER_NOT_FOUND, "User not found"));
     }
 }
