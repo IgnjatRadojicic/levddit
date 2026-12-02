@@ -16,6 +16,7 @@ import com.levi9.reddit.post.entity.PostVoteId;
 import com.levi9.reddit.post.exception.InvalidVoteException;
 import com.levi9.reddit.post.exception.PostNotFoundException;
 import com.levi9.reddit.post.exception.SelfVoteException;
+import com.levi9.reddit.post.notification.NotificationEventPublisher;
 import com.levi9.reddit.post.repository.PostRepository;
 import com.levi9.reddit.post.repository.PostVoteRepository;
 import java.time.Instant;
@@ -34,7 +35,8 @@ class PostVoteServiceTest {
 
     private final PostRepository posts = mock(PostRepository.class);
     private final PostVoteRepository votes = mock(PostVoteRepository.class);
-    private final PostVoteService service = new PostVoteService(posts, votes);
+    private final NotificationEventPublisher notifications = mock(NotificationEventPublisher.class);
+    private final PostVoteService service = new PostVoteService(posts, votes, notifications);
 
     private final Post post = post();
 
