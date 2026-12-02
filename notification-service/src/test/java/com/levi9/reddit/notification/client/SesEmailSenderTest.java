@@ -11,6 +11,7 @@ import com.levi9.reddit.notification.config.EmailProperties;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.sesv2.SesV2Client;
 import software.amazon.awssdk.services.sesv2.model.BadRequestException;
@@ -52,6 +53,26 @@ class SesEmailSenderTest {
 
         failWith(BadRequestException.builder().message("Invalid address").build());
         assertThatThrownBy(() -> sender.send("not an address", EMAIL)).isInstanceOf(EmailRejectedException.class);
+    }
+
+    /** SES's message names the rejected identity, i.e. the recipient's address: it must not travel on to the logs. */
+    @Test
+    void aRejectionCarriesTheErrorCodeAndRequestIdButNeverTheAddress() {
+        var sender = new SesEmailSender(ses, new EmailProperties("levddit@gmail.com", "", null));
+        failWith(MessageRejectedException.builder()
+                .awsErrorDetails(AwsErrorDetails.builder().errorCode("MessageRejected")
+                        .errorMessage("Email address is not verified. The following identities failed the check in "
+                                + "region EU-CENTRAL-1: marko@example.test").build())
+                .requestId("req-123")
+                .build());
+
+        assertThatThrownBy(() -> sender.send("marko@example.test", EMAIL))
+                .isInstanceOfSatisfying(EmailRejectedException.class, e -> {
+                    assertThat(e.errorCode()).isEqualTo("MessageRejected");
+                    assertThat(e.requestId()).isEqualTo("req-123");
+                    assertThat(e.getMessage()).doesNotContain("marko@example.test");
+                    assertThat(e.getCause()).isNull();
+                });
     }
 
     @Test

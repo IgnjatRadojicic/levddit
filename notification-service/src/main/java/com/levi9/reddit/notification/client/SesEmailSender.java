@@ -28,7 +28,9 @@ public class SesEmailSender {
                             .subject(utf8(email.subject()))
                             .body(body -> body.html(utf8(email.html())).text(utf8(email.text()))))));
         } catch (MessageRejectedException | BadRequestException e) {
-            throw new EmailRejectedException(e);
+            // Only the code and request id travel on: SES's message lists the rejected address.
+            String code = e.awsErrorDetails() == null ? e.getClass().getSimpleName() : e.awsErrorDetails().errorCode();
+            throw new EmailRejectedException(code, e.requestId());
         }
     }
 
