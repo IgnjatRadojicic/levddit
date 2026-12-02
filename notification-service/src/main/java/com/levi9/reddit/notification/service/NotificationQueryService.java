@@ -78,7 +78,8 @@ public class NotificationQueryService {
                 description = "A comment on “" + notification.postTitle() + "” was removed.";
             }
             case POST_MILESTONE -> {
-                title = "Your post reached " + notification.milestone() + " upvotes";
+                int milestone = notification.milestone();
+                title = "Your post reached " + milestone + (milestone == 1 ? " upvote" : " upvotes");
                 description = "“" + notification.postTitle() + "” reached an upvote milestone.";
             }
             default -> throw new IllegalStateException("Unsupported in-app notification type: " + notification.type());

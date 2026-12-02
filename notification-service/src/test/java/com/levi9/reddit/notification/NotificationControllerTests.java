@@ -61,6 +61,19 @@ class NotificationControllerTests {
     }
 
     @Test
+    void milestoneOfOneUpvoteIsSingular() throws Exception {
+        clean(USER);
+        jdbc.update("""
+                INSERT INTO notifications (event_id, recipient_id, type, post_id, post_title, milestone, created_at)
+                VALUES (?, ?, 'POST_MILESTONE', 9, 'First', 1, now())
+                """, UUID.randomUUID(), USER);
+
+        mvc.perform(get("/api/notifications").with(jwt().jwt(token -> token.subject(Long.toString(USER)))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].title").value("Your post reached 1 upvote"));
+    }
+
+    @Test
     void unreadCountAndMarkReadRespectOwnershipAndAreIdempotent() throws Exception {
         clean(USER, OTHER_USER);
         long own = insert(USER, "COMMENT_CREATED", "Own", "ana", "2026-12-01T10:00:00Z", null);
