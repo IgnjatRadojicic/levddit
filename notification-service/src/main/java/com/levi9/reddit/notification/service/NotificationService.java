@@ -14,9 +14,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Turns one in-app event into at most one notification. Each method runs in one transaction: if anything fails, the
- * milestone record and the notification are both undone and the exception leaves the message on the queue for SQS
- * to deliver again. A repeated delivery of the same event adds nothing (unique event_id).
+ * Turns one in-app event into at most one notification. Producers already leave out what their own data decides (a
+ * comment on your own post, removing your own post or comment), so it isn't checked again here; this service decides
+ * what needs its own data: preferences, milestones already reached, repeated deliveries. Each method runs in one
+ * transaction: if anything fails, the milestone record and the notification are both undone and the exception leaves
+ * the message on the queue for SQS to deliver again. A repeated delivery of the same event adds nothing (unique
+ * event_id).
  */
 @Slf4j
 @Service
@@ -24,14 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class NotificationService {
     private final NotificationRepository notifications;
 
-    /** The post's author hears about a comment, unless it's their own or they turned comment notifications off. */
+    /** The post's author hears about a comment, unless they turned comment notifications off. */
     @Transactional
     public void commentCreated(NotificationMessage message, CommentCreatedPayload payload) {
         long recipient = payload.postAuthorId();
-        if (payload.actorId() == recipient) {
-            log.debug("Skipped {}: comment on the author's own post", message.eventId());
-            return;
-        }
         if (notifications.isTurnedOff(recipient, NotificationType.COMMENT_CREATED)) {
             log.debug("Skipped {}: user {} turned comment notifications off", message.eventId(), recipient);
             return;
@@ -44,10 +43,6 @@ public class NotificationService {
     @Transactional
     public void postRemoved(NotificationMessage message, PostRemovedPayload payload) {
         long recipient = payload.postAuthorId();
-        if (payload.removedBy() == recipient) {
-            log.debug("Skipped {}: the author removed their own post", message.eventId());
-            return;
-        }
         save(message, NewNotification.postRemoved(message.eventId(), recipient, payload.postId(),
                 payload.postTitle(), message.occurredAt()));
     }
@@ -56,10 +51,6 @@ public class NotificationService {
     @Transactional
     public void commentRemoved(NotificationMessage message, CommentRemovedPayload payload) {
         long recipient = payload.commentAuthorId();
-        if (payload.removedBy() == recipient) {
-            log.debug("Skipped {}: the author removed their own comment", message.eventId());
-            return;
-        }
         save(message, NewNotification.commentRemoved(message.eventId(), recipient, payload.postId(),
                 payload.commentId(), payload.postTitle(), message.occurredAt()));
     }

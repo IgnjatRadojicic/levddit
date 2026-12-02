@@ -67,18 +67,18 @@ class CommentWriterNotificationTest {
     }
 
     @Test
-    void selfCommentIsStillReported() {
+    void selfCommentPublishesNothing() {
         when(comments.save(any(Comment.class))).thenAnswer(call -> {
             Comment saved = call.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", 14L);
             return saved;
         });
 
-        writer.create(9L, new CreateCommentDTO("Hi"), AUTHOR);
+        CommentDTO result = writer.create(9L, new CreateCommentDTO("Hi"), AUTHOR);
 
-        verify(publisher).publishAfterCommit(
-                NotificationEventType.COMMENT_CREATED,
-                new NotificationPayload.CommentCreated(9L, 7L, "Title", 14L, 7L, "writer"));
+        assertThat(result.id()).isEqualTo(14L); // the comment itself is saved as usual
+        assertThat(post.getCommentCount()).isEqualTo(1);
+        verifyNoInteractions(publisher);
     }
 
     @Test

@@ -71,14 +71,6 @@ class NotificationServiceTests {
     }
 
     @Test
-    void aCommentOnYourOwnPostNotifiesNobody() {
-        service.commentCreated(message(UUID.randomUUID(), "COMMENT_CREATED"),
-                new CommentCreatedPayload(9L, MARKO, "Hello", 13L, MARKO, "marko"));
-
-        assertThat(notificationCount()).isZero();
-    }
-
-    @Test
     void commentsTurnedOffNotifyNobodyAndTurnedOnAgainDo() {
         setPreference(MARKO, "COMMENT_CREATED", false);
         service.commentCreated(message(UUID.randomUUID(), "COMMENT_CREATED"),
@@ -96,15 +88,6 @@ class NotificationServiceTests {
         service.postRemoved(message(UUID.randomUUID(), "POST_REMOVED"), new PostRemovedPayload(9L, MARKO, "Hello", ADMIN));
 
         assertThat(recipientsOf("POST_REMOVED")).containsExactly(MARKO);
-    }
-
-    @Test
-    void aRemovalByTheAuthorThemselvesNotifiesNobody() {
-        service.postRemoved(message(UUID.randomUUID(), "POST_REMOVED"), new PostRemovedPayload(9L, MARKO, "Hello", MARKO));
-        service.commentRemoved(message(UUID.randomUUID(), "COMMENT_REMOVED"),
-                new CommentRemovedPayload(9L, 13L, ANA, "Hello", ANA));
-
-        assertThat(notificationCount()).isZero();
     }
 
     @Test
