@@ -87,7 +87,7 @@ class CommentNotificationsIntegrationTests {
         long postId = savePost();
         CommentDTO created = commentService.create(postId, new CreateCommentDTO("Mine"), AUTHOR);
 
-        queue.assertNone("COMMENT_CREATED", created.id(), Duration.ofSeconds(2));
+        queue.assertNone("COMMENT_CREATED", "commentId", created.id(), Duration.ofSeconds(2));
     }
 
     @Test
