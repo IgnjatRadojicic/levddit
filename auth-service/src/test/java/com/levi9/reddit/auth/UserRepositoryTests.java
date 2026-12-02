@@ -29,6 +29,7 @@ class UserRepositoryTests {
 
     @Test
     void sitemapListsOnlyPublicProfilesInIdOrder() {
+        assertThat(users.countSitemapEligible()).isZero();
         User first = users.save(user("first", "first@example.test"));
         User deleted = user("deleted", "deleted@example.test"); deleted.delete(); users.save(deleted);
         User banned = user("banned", "banned@example.test"); banned.ban(first.getId(), "Spam", Instant.now()); users.save(banned);
@@ -37,6 +38,7 @@ class UserRepositoryTests {
         var page = users.findSitemapUsernames(PageRequest.of(0, 2));
         assertThat(page.getContent()).containsExactly("first", "banned");
         assertThat(page.getTotalPages()).isEqualTo(2);
+        assertThat(users.countSitemapEligible()).isEqualTo(3);
         assertThat(users.findSitemapUsernames(PageRequest.of(1, 2)).getContent()).containsExactly("last");
     }
 

@@ -11,8 +11,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface CommunityRepository extends JpaRepository<Community, Long> {
-    @Query("select c.name from Community c where c.active = true order by c.id asc")
+    String SITEMAP_ELIGIBILITY = "c.active = true";
+
+    @Query("select c.name from Community c where " + SITEMAP_ELIGIBILITY + " order by c.id asc")
     Page<String> findSitemapNames(Pageable pageable);
+
+    @Query("select count(c) from Community c where " + SITEMAP_ELIGIBILITY)
+    long countSitemapEligible();
 
     Page<Community> findByNameContainingIgnoreCase(String name, Pageable pageable);
 

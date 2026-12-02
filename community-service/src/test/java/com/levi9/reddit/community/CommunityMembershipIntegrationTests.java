@@ -41,6 +41,7 @@ class CommunityMembershipIntegrationTests {
 
     @Test
     void sitemapListsActiveCommunitiesInIdOrder() {
+        assertThat(communityRepository.countSitemapEligible()).isZero();
         communityRepository.save(new Community("first", 1L));
         Community removed = new Community("removed", 1L); removed.deactivate(); communityRepository.save(removed);
         communityRepository.save(new Community("second", 1L));
@@ -48,6 +49,7 @@ class CommunityMembershipIntegrationTests {
         var first = communityRepository.findSitemapNames(PageRequest.of(0, 2));
         assertThat(first.getContent()).containsExactly("first", "second");
         assertThat(first.getTotalPages()).isEqualTo(2);
+        assertThat(communityRepository.countSitemapEligible()).isEqualTo(3);
         assertThat(communityRepository.findSitemapNames(PageRequest.of(1, 2)).getContent()).containsExactly("third");
     }
 

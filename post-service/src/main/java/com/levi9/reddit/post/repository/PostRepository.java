@@ -15,8 +15,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PostRepository extends JpaRepository<Post, Long> {
-    @Query("select p.id from Post p where p.removedAt is null order by p.id asc")
+    String SITEMAP_ELIGIBILITY = "p.removedAt is null";
+
+    @Query("select p.id from Post p where " + SITEMAP_ELIGIBILITY + " order by p.id asc")
     Page<Long> findSitemapIds(Pageable pageable);
+
+    @Query("select count(p) from Post p where " + SITEMAP_ELIGIBILITY)
+    long countSitemapEligible();
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Post p where p.id = :id")

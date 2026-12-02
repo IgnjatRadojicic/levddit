@@ -37,7 +37,7 @@ public class UserApiSecurityConfig {
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(rolesAsAuthorities())))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/users/sitemap/entries").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/users/sitemap/entries", "/api/users/sitemap/count").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/users/public/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/users/public/id/*").permitAll()
                         // The team's prefix for admin routes: any endpoint under it is admin-only by its path alone.

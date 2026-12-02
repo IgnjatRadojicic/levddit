@@ -23,6 +23,13 @@ public class SitemapController {
         return new SitemapPage(pageResult.getContent().stream().map(String::valueOf).toList(), pageResult.getTotalPages());
     }
 
+    @GetMapping("/api/posts/sitemap/count")
+    public SitemapCount count() {
+        return new SitemapCount(repository.countSitemapEligible());
+    }
+
+    public record SitemapCount(long count) {}
+
     public record SitemapPage(List<String> entries, int totalPages) {}
 }
 

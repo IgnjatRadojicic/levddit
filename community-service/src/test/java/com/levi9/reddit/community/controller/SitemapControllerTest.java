@@ -51,6 +51,17 @@ class SitemapControllerTest {
     }
 
     @Test
+    void anonymousCountReturnsOnlyTheScalarCountIncludingZero() throws Exception {
+        when(repository.countSitemapEligible()).thenReturn(0L, 3L);
+        mvc.perform(get("/api/communities/sitemap/count"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(0));
+        mvc.perform(get("/api/communities/sitemap/count"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(3));
+    }
+
+    @Test
     void invalidPaginationIsRejectedBeforeQuerying() throws Exception {
         mvc.perform(get("/api/communities/sitemap/entries").param("page", "-1"))
                 .andExpect(status().isBadRequest());

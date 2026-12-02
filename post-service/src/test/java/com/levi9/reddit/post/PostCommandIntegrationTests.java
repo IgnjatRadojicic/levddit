@@ -51,6 +51,7 @@ class PostCommandIntegrationTests {
 
     @Test
     void sitemapListsOnlyVisiblePostIdsInIdOrder() {
+        assertThat(postRepository.countSitemapEligible()).isZero();
         Post first = postRepository.save(new Post("first", 1L, "author", 100L, "community"));
         Post removed = new Post("removed", 1L, "author", 100L, "community");
         removed.remove(1L, Instant.now());
@@ -61,6 +62,7 @@ class PostCommandIntegrationTests {
         var page = postRepository.findSitemapIds(PageRequest.of(0, 2));
         assertThat(page.getContent()).containsExactly(first.getId(), second.getId());
         assertThat(page.getTotalPages()).isEqualTo(2);
+        assertThat(postRepository.countSitemapEligible()).isEqualTo(3);
         assertThat(postRepository.findSitemapIds(PageRequest.of(1, 2)).getContent()).containsExactly(third.getId());
     }
 

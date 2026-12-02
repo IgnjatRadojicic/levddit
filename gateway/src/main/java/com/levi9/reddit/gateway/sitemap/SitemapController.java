@@ -57,7 +57,9 @@ class SitemapController {
         List<String> locations = new ArrayList<>();
         locations.add(origin + "/sitemap-pages.xml");
         for (SitemapSource.Kind kind : SitemapSource.Kind.values()) {
-            int totalPages = source.page(kind, 0).totalPages();
+            long count = source.count(kind);
+            // Division before rounding avoids overflowing on very large counts.
+            long totalPages = count / SitemapSource.PAGE_SIZE + (count % SitemapSource.PAGE_SIZE == 0 ? 0 : 1);
             if ((long) locations.size() + totalPages > MAX_SITEMAPS) {
                 throw new RestClientException("Sitemap index exceeds its maximum size");
             }

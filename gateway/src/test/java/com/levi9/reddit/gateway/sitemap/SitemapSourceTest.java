@@ -49,6 +49,29 @@ class SitemapSourceTest {
         json = "unavailable";
         status = 503;
         assertThatThrownBy(() -> source.page(SitemapSource.Kind.USERS, 0)).isInstanceOf(RestClientException.class);
+        assertThatThrownBy(() -> source.count(SitemapSource.Kind.USERS)).isInstanceOf(RestClientException.class);
+    }
+
+    @Test
+    void readsCountsWithoutFetchingIdentifiers() {
+        for (var kind : SitemapSource.Kind.values()) {
+            json = "{\"count\":1001}";
+            assertThat(source.count(kind)).isEqualTo(1001);
+            assertThat(requested).isEqualTo("/api/" + kind.path + "/sitemap/count");
+        }
+        json = "{\"count\":0}";
+        assertThat(source.count(SitemapSource.Kind.POSTS)).isZero();
+        json = "{\"count\":9223372036854775807}";
+        assertThat(source.count(SitemapSource.Kind.POSTS)).isEqualTo(Long.MAX_VALUE);
+    }
+
+    @Test
+    void refusesInvalidCounts() {
+        for (String invalid : new String[]{"{}", "null", "[]", "{\"count\":null}", "{\"count\":-1}",
+                "{\"count\":1.5}", "{\"count\":\"1\"}", "{\"count\":9223372036854775808}", "invalid"}) {
+            json = invalid;
+            assertThatThrownBy(() -> source.count(SitemapSource.Kind.POSTS)).isInstanceOf(RestClientException.class);
+        }
     }
 
     @Test

@@ -36,9 +36,9 @@ class SitemapControllerTest {
 
     @Test
     void indexIncludesEveryPageAndUsesConfiguredOrigin() throws Exception {
-        when(source.page(SitemapSource.Kind.POSTS, 0)).thenReturn(new SitemapSource.Page(List.of("1"), 2));
-        when(source.page(SitemapSource.Kind.COMMUNITIES, 0)).thenReturn(new SitemapSource.Page(List.of("a"), 1));
-        when(source.page(SitemapSource.Kind.USERS, 0)).thenReturn(new SitemapSource.Page(List.of(), 0));
+        when(source.count(SitemapSource.Kind.POSTS)).thenReturn(1001L);
+        when(source.count(SitemapSource.Kind.COMMUNITIES)).thenReturn(1L);
+        when(source.count(SitemapSource.Kind.USERS)).thenReturn(0L);
         String body = mvc.perform(get("/sitemap.xml").header("Host", "evil.test"))
                 .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_XML))
                 .andExpect(header().string("Cache-Control", "no-store"))
@@ -48,6 +48,9 @@ class SitemapControllerTest {
         assertThat(locations(doc)).containsExactly("https://example.test/sitemap-pages.xml",
                 "https://example.test/sitemap-posts-0.xml", "https://example.test/sitemap-posts-1.xml",
                 "https://example.test/sitemap-communities-0.xml");
+        mvc.perform(get("/sitemap.xml")).andExpect(status().isOk()).andExpect(content().string(body));
+        for (var kind : SitemapSource.Kind.values()) verify(source, times(1)).count(kind);
+        verify(source, never()).page(any(), anyInt());
     }
 
     @Test
@@ -65,14 +68,45 @@ class SitemapControllerTest {
         mvc.perform(get("/sitemap-posts--1.xml")).andExpect(status().isNotFound());
         when(source.page(SitemapSource.Kind.POSTS, 5)).thenReturn(new SitemapSource.Page(List.of(), 1));
         mvc.perform(get("/sitemap-posts-5.xml")).andExpect(status().isNotFound());
-        when(source.page(SitemapSource.Kind.POSTS, 0)).thenThrow(new ResourceAccessException("unavailable"));
+        when(source.count(SitemapSource.Kind.POSTS)).thenThrow(new ResourceAccessException("unavailable"));
         mvc.perform(get("/sitemap.xml")).andExpect(status().isServiceUnavailable());
     }
 
     @Test
     void refusesOversizedIndex() throws Exception {
-        when(source.page(SitemapSource.Kind.POSTS, 0)).thenReturn(new SitemapSource.Page(List.of("1"), 50_000));
+        when(source.count(SitemapSource.Kind.POSTS)).thenReturn(Long.MAX_VALUE);
         mvc.perform(get("/sitemap.xml")).andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void roundsCountsAtPageBoundariesAndHandlesZeroRecords() throws Exception {
+        for (long count : new long[]{0, 1, 999, 1000, 1001, 2000}) {
+            setUp(); // Each case starts with an empty XML cache.
+            when(source.count(SitemapSource.Kind.POSTS)).thenReturn(count);
+            String xml = mvc.perform(get("/sitemap.xml")).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            int expectedPages = (int) ((count + 999) / 1000);
+            var urls = locations(parse(xml));
+            assertThat(urls).hasSize(1 + expectedPages);
+            for (int page = 0; page < expectedPages; page++) {
+                assertThat(urls).contains("https://example.test/sitemap-posts-" + page + ".xml");
+            }
+            verify(source, never()).page(any(), anyInt());
+        }
+    }
+
+    @Test
+    void failedCountsDoNotCachePartialIndexesAndAreRetried() throws Exception {
+        when(source.count(SitemapSource.Kind.POSTS)).thenReturn(1000L);
+        when(source.count(SitemapSource.Kind.COMMUNITIES))
+                .thenThrow(new ResourceAccessException("unavailable"))
+                .thenReturn(0L);
+        mvc.perform(get("/sitemap.xml")).andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Cache-Control", "no-store"));
+        mvc.perform(get("/sitemap.xml")).andExpect(status().isOk());
+        verify(source, times(2)).count(SitemapSource.Kind.POSTS);
+        verify(source, times(2)).count(SitemapSource.Kind.COMMUNITIES);
+        verify(source, never()).page(any(), anyInt());
     }
 
     @Test
