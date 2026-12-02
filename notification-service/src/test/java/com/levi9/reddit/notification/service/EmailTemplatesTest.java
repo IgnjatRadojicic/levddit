@@ -13,18 +13,19 @@ class EmailTemplatesTest {
     void theWelcomeEmailGreetsTheUserAndLinksToTheSite() {
         Email email = templates.welcome("marko");
 
-        assertThat(email.subject()).isEqualTo("Welcome to levddit, marko");
-        assertThat(email.html()).contains("Welcome to levddit, marko!")
+        assertThat(email.subject()).isEqualTo("Welcome to Levddit, marko");
+        assertThat(email.html()).contains("Welcome to Levddit, marko!")
                 .contains("src=\"https://levddit.example/brand/levi9-mark.png\"")
+                .contains("src=\"https://levddit.example/brand/levi9-logo-light.png\"")
                 .contains("href=\"https://levddit.example\"");
-        assertThat(email.text()).contains("Welcome to levddit, marko!").contains("https://levddit.example");
+        assertThat(email.text()).contains("Welcome to Levddit, marko!").contains("https://levddit.example");
     }
 
     @Test
     void theBanEmailGivesTheReasonAndHasNoLinkToTheSite() {
         Email email = templates.ban("marko", "Spam in three communities");
 
-        assertThat(email.subject()).isEqualTo("Your levddit account has been suspended");
+        assertThat(email.subject()).isEqualTo("Your Levddit account has been suspended");
         assertThat(email.html()).contains("Hi marko").contains("Spam in three communities").doesNotContain("<a ");
         assertThat(email.text()).contains("Spam in three communities");
     }
@@ -42,6 +43,6 @@ class EmailTemplatesTest {
     void aUsernameWithMarkupIsEscapedInTheHtml() {
         Email email = templates.welcome("<b>marko</b>");
 
-        assertThat(email.html()).contains("Welcome to levddit, &lt;b&gt;marko&lt;/b&gt;!").doesNotContain("<b>marko</b>");
+        assertThat(email.html()).contains("Welcome to Levddit, &lt;b&gt;marko&lt;/b&gt;!").doesNotContain("<b>marko</b>");
     }
 }
