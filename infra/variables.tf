@@ -83,6 +83,21 @@ variable "jwt_key_id" {
   default     = "2026-11"
 }
 
+variable "admin_cdn_public_keys" {
+  type        = map(string)
+  description = "CloudFront admin signing public keys, as PEM strings keyed by stable names. Include old and new keys during rotation."
+
+  validation {
+    condition     = length(var.admin_cdn_public_keys) > 0 && length(var.admin_cdn_public_keys) <= 5 && alltrue([for name, pem in var.admin_cdn_public_keys : can(regex("^[a-zA-Z0-9_-]+$", name)) && can(regex("-----BEGIN PUBLIC KEY-----", pem))])
+    error_message = "Provide one to five named PEM public keys; key names may contain letters, digits, underscores and hyphens."
+  }
+}
+
+variable "admin_cdn_active_key" {
+  type        = string
+  description = "Name in admin_cdn_public_keys matching the private key in the admin CDN Secrets Manager secret."
+}
+
 variable "task_size" {
   type = object({
     cpu    = number

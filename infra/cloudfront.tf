@@ -83,6 +83,12 @@ resource "aws_cloudfront_distribution" "app" {
   }
 
   origin {
+    domain_name              = aws_s3_bucket.admin_frontend.bucket_regional_domain_name
+    origin_id                = "admin-frontend-s3"
+    origin_access_control_id = aws_cloudfront_origin_access_control.frontend.id
+  }
+
+  origin {
     domain_name = aws_lb.gateway.dns_name
     origin_id   = "gateway-alb"
 
@@ -101,7 +107,24 @@ resource "aws_cloudfront_distribution" "app" {
     }
   }
 
-  # More specific than /api*, so it must come first. Caching is on for this path only.
+  # Must come before /admin*: CloudFront matches the first behavior, not the most specific one.
+  ordered_cache_behavior {
+    path_pattern           = "/admin-app/*"
+    target_origin_id       = "admin-frontend-s3"
+    viewer_protocol_policy = "redirect-to-https"
+    allowed_methods        = ["GET", "HEAD"]
+    cached_methods         = ["GET", "HEAD"]
+    cache_policy_id        = aws_cloudfront_cache_policy.admin_frontend.id
+    trusted_key_groups     = [aws_cloudfront_key_group.admin.id]
+    compress               = true
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.admin_spa_routing.arn
+    }
+  }
+
+  # More specific than /api*, so it must come first.
   ordered_cache_behavior {
     path_pattern           = "/api/posts/*/images/*"
     target_origin_id       = "gateway-alb"

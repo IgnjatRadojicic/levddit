@@ -24,9 +24,10 @@ export const routes = {
   
   /** Administrator overview. */
   admin: '/admin',
-  adminCommunities: '/admin/communities',
-  adminUsers: '/admin/users',
-  adminPosts: '/admin/posts',
+  adminApp: '/admin-app/',
+  adminCommunities: '/admin-app/communities',
+  adminUsers: '/admin-app/users',
+  adminPosts: '/admin-app/posts',
 
   /** The searchable community directory. */
   communities: communitiesPath,

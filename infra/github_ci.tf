@@ -115,13 +115,13 @@ data "aws_iam_policy_document" "github_frontend_deploy" {
   statement {
     sid       = "ListFrontendBucket"
     actions   = ["s3:ListBucket"]
-    resources = [aws_s3_bucket.frontend.arn]
+    resources = [aws_s3_bucket.frontend.arn, aws_s3_bucket.admin_frontend.arn]
   }
 
   statement {
     sid       = "WriteFrontendObjects"
     actions   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
-    resources = ["${aws_s3_bucket.frontend.arn}/*"]
+    resources = ["${aws_s3_bucket.frontend.arn}/*", "${aws_s3_bucket.admin_frontend.arn}/admin-app/*"]
   }
 
   statement {

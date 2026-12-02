@@ -32,7 +32,7 @@ const privateAdminSource: Plugin = {
       try { path = decodeURIComponent((req.url ?? '').split('?')[0] ?? '').replaceAll('\\', '/') }
       catch { res.statusCode = 400; res.end(); return }
       if (path.includes('/src/pages/admin/') || path.includes('/src/shared/api/admin') ||
-          path.includes('/src/app/admin-main') || path.includes('/dist-admin/') || path.endsWith('/dist-admin') ||
+          path.includes('/src/app/admin-main') || path.includes('/src/app/admin-routes') || path.includes('/dist-admin/') || path.endsWith('/dist-admin') ||
           path.endsWith('/admin.html') || path.endsWith('/scripts/finish-build.mjs') || /\.test\.[^/]+$/.test(path)) {
         res.statusCode = 404
         res.end()
@@ -89,7 +89,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     plugins: [privateAdminSource, react(), tailwindcss(), welcomeSlash, welcomeMetadata],
     define: { 'import.meta.env.VITE_PUBLIC_ORIGIN': JSON.stringify(origin), __ADMIN_API_PREFIX__: JSON.stringify(mode === 'admin' || mode === 'test' ? readAdminApiPrefix(resolve(import.meta.dirname, '../config/admin-api.properties')) : '') },
-    base: mode === 'admin' ? '/admin/' : '/',
+    base: mode === 'admin' ? '/admin-app/' : '/',
     publicDir: mode === 'admin' ? false : 'public',
     resolve: { alias: { '@': resolve(import.meta.dirname, 'src') } },
     // Port 3000 is the public origin (the issuer, and where logins come back to), so the dev server must run there.

@@ -55,7 +55,7 @@ describe('admin post cards', () => {
     render()
     expect(container.querySelector('h2 a')?.getAttribute('href')).toBe('/posts/7')
     expect([...container.querySelectorAll('a')].find(a => a.textContent?.includes('1 comment'))?.getAttribute('href')).toBe('/posts/7#comments')
-    expect([...container.querySelectorAll('a')].find(a => a.textContent === 'Moderate author')?.getAttribute('href')).toBe('/admin/users?username=ana')
+    expect([...container.querySelectorAll('a')].find(a => a.textContent === 'Moderate author')?.getAttribute('href')).toBe('/admin-app/users?username=ana')
     click(container.querySelector('article p')!)
     expect(location()).toBe('/posts/7')
   })

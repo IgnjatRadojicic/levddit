@@ -27,6 +27,7 @@ public final class AdminMaskingFilter extends OncePerRequestFilter {
     public static final String CHECKED_TOKEN = AdminMaskingFilter.class.getName() + ".checkedToken";
     private static final Logger log = LoggerFactory.getLogger(AdminMaskingFilter.class);
     private final RequestMatcher admin;
+    private static final RequestMatcher DEV_ADMIN_UI = PathPatternRequestMatcher.withDefaults().matcher("/admin-app/**");
     private static final RequestMatcher ADMIN_UI = PathPatternRequestMatcher.withDefaults().matcher("/admin/**");
     private final OAuth2AuthorizedClientManager clients;
     private final JwtDecoder decoder;
@@ -45,7 +46,7 @@ public final class AdminMaskingFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !(admin.matches(request) || ADMIN_UI.matches(request));
+        return !(admin.matches(request) || ADMIN_UI.matches(request) || DEV_ADMIN_UI.matches(request));
     }
 
     @Override

@@ -1,7 +1,10 @@
 # Administration
 
-The admin area starts at `/admin`, in a separate document that reuses the forum shell. Its HTML and all
-JavaScript/CSS assets are served by the gateway only after a verified ADMIN access-token check.
+The admin area starts at `/admin`, where the gateway checks the session and ADMIN access token and redirects
+to `/admin-app/`. In production, CloudFront checks short-lived signed cookies before serving its separate
+HTML, JavaScript and CSS build from private S3. The app renews access through a CSRF-protected gateway
+request and rechecks after a sleeping tab resumes. API authorization remains independent of the CDN grant.
+For local development the gateway serves `dist-admin` directly after the same ADMIN check.
 The public frontend build excludes the admin screens and API client. Every child route is also guarded by
 `/api/me` roles before it mounts or fetches data. The backend remains responsible for authorization.
 All admin reads and writes use the gateway session and the shared HTTP/CSRF wrapper; they do not use
@@ -11,10 +14,10 @@ All admin reads and writes use the gateway session and the shared HTTP/CSRF wrap
 
 | Page | Actions | Backend contract |
 |---|---|---|
-| `/admin` | Active/inactive community totals, top five communities, navigation | `GET /api/communities` with `sort=top`; `inactive=true` selects inactive communities |
-| `/admin/communities` | Search, sort, paginate; create; edit description; confirm permanent shutdown | `GET /api/communities?inactive=true|false|all`, `POST /api/communities`, `GET/PATCH/DELETE /api/communities/{name}` |
-| `/admin/users` | Create user or admin accounts; search and paginate all accounts; filter Active/Banned/Deleted and All/Users/Admins; review formatted details; edit profiles from the list or details; ban with preset or custom reason; unban | `GET <admin-api-prefix>/users?q=&status=&role=&page=&size=`, `POST <admin-api-prefix>/users`, `PATCH <admin-api-prefix>/users/{username}`, `POST/DELETE <admin-api-prefix>/users/{username}/ban` |
-| `/admin/posts` | Search/paginate posts, confirm post removal, navigate to author moderation | `GET /api/posts`, `GET /api/posts/{id}/comments`, `DELETE /api/posts/{id}` |
+| `/admin-app/` | Active/inactive community totals, top five communities, navigation | `GET /api/communities` with `sort=top`; `inactive=true` selects inactive communities |
+| `/admin-app/communities` | Search, sort, paginate; create; edit description; confirm permanent shutdown | `GET /api/communities?inactive=true|false|all`, `POST /api/communities`, `GET/PATCH/DELETE /api/communities/{name}` |
+| `/admin-app/users` | Create user or admin accounts; search and paginate all accounts; filter Active/Banned/Deleted and All/Users/Admins; review formatted details; edit profiles from the list or details; ban with preset or custom reason; unban | `GET <admin-api-prefix>/users?q=&status=&role=&page=&size=`, `POST <admin-api-prefix>/users`, `PATCH <admin-api-prefix>/users/{username}`, `POST/DELETE <admin-api-prefix>/users/{username}/ban` |
+| `/admin-app/posts` | Search/paginate posts, confirm post removal, navigate to author moderation | `GET /api/posts`, `GET /api/posts/{id}/comments`, `DELETE /api/posts/{id}` |
 
 Names cannot be changed. Post removal is soft, but a community shutdown is permanent: its row stays hidden
 for admins and its posts are removed from every feed. There is no reactivation or post-restoration endpoint.

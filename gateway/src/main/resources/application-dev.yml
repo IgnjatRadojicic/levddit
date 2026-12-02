@@ -23,8 +23,8 @@ spring:
 app:
   admin-ui:
     # For IDE/Maven runs from gateway/: npm --prefix ../frontend run build first.
-    # Container builds package the app in the jar and must keep using that copy.
-    location: ${ADMIN_UI_LOCATION:classpath:/admin-ui/}
+    # Compose mounts the build; IDE runs can use the build in the frontend directory.
+    location: ${ADMIN_UI_LOCATION:file:../frontend/dist-admin/}
   oauth:
     public-url: ${APP_PUBLIC_URL:http://localhost:3000}
     client-secret: ${APP_OAUTH_GATEWAY_CLIENT_SECRET:local-gateway-secret}   # auth-service's dev profile has the same value

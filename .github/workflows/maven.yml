@@ -16,7 +16,6 @@ on:
       - 'community-service/**'
       - 'gateway/**'
       - 'config/**'
-      - 'frontend/**' # gateway tests exercise the actual protected admin build
       - 'post-service/**'
       - 'notification-service/**'
       - 'coverage-report/**'
@@ -32,7 +31,6 @@ on:
       - 'community-service/**'
       - 'gateway/**'
       - 'config/**'
-      - 'frontend/**'
       - 'post-service/**'
       - 'notification-service/**'
       - 'coverage-report/**'
@@ -63,23 +61,9 @@ jobs:
           java-version: '25'
           distribution: temurin
           cache: maven
-      - name: Set up Node 24
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Build public and protected frontend artifacts
-        # Exercise actual protected assets; npm run build also checks the public output for admin API leaks.
-        working-directory: frontend
-        env:
-          APP_PUBLIC_URL: http://localhost:3000
-        run: |
-          npm ci
-          npm run build
       - name: Build, test, and check coverage
         shell: bash
-        run: ./mvnw -B --no-transfer-progress --fail-at-end -Dadmin.build.directory="$GITHUB_WORKSPACE/frontend/dist-admin" clean verify 2>&1 | tee maven-verify.log
+        run: ./mvnw -B --no-transfer-progress --fail-at-end clean verify 2>&1 | tee maven-verify.log
       - name: Generate coverage report and service status
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/coverage_report.py

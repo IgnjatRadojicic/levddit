@@ -121,11 +121,9 @@ class GatewayBffTests {
         for (String service : List.of("AUTH_SERVICE_URL", "COMMUNITY_SERVICE_URL", "POST_SERVICE_URL", "NOTIFICATION_SERVICE_URL")) {
             registry.add(service, BACKEND::url);
         }
-        // Optional end-to-end artifact check: serve the actual Vite output instead of the tiny test fixture.
-        String directory = System.getProperty("admin.build.directory");
-        if (directory != null) {
-            registry.add("app.admin-ui.location", () -> "file:" + directory + "/");
-        }
+        registry.add("app.admin-cdn.origin", () -> "https://admin-test.example.com");
+        registry.add("app.admin-cdn.key-pair-id", () -> "KTEST");
+        registry.add("app.admin-cdn.private-key", Backend::privateKey);
     }
 
     @AfterAll
@@ -423,51 +421,40 @@ class GatewayBffTests {
     }
 
     @Test
-    void adminDocumentsAndAssetsRequireAVerifiedAdminAccessToken() throws Exception {
-        var paths = new ArrayList<>(List.of("/admin", "/admin/", "/admin/users", "/admin/communities", "/admin/posts"));
-        paths.addAll(adminAssetPaths());
-        for (String path : paths) {
+    void adminEntryAndRenewalRequireVerifiedAdminAndCsrf() throws Exception {
+        for (String path : List.of("/admin", "/admin/", "/admin/users", "/admin/communities", "/admin/posts")) {
             mvc.perform(get(path)).andExpect(status().isNotFound());
             mvc.perform(get(path).cookie(sessionCookie(storedSessionWithCurrentToken("USER")))
-                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + Backend.ADMIN_TOKEN))
-                    .andExpect(status().isNotFound());
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + Backend.ADMIN_TOKEN)).andExpect(status().isNotFound());
             mvc.perform(get(path).cookie(sessionCookie(storedSessionWithCurrentToken("ADMIN"))))
-                    .andExpect(status().isOk())
+                    .andExpect(status().isFound())
                     .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
         }
-        // Files cannot be fetched through Spring's ordinary static resource handler either.
-        for (String path : List.of("/admin-ui/index.html", "/admin-ui/assets/test.js", "/assets/test.js")) {
-            mvc.perform(get(path)).andExpect(status().isNotFound());
-        }
-        for (String path : List.of("/admin/assets/missing.js", "/admin/assets/test.js.map", "/admin/unknown")) {
+        mvc.perform(get("/admin/users?role=USER").cookie(sessionCookie(storedSessionWithCurrentToken("ADMIN"))))
+                .andExpect(header().string(HttpHeaders.LOCATION, "/admin-app/users?role=USER"));
+        mvc.perform(post("/admin/access").cookie(sessionCookie(storedSessionWithCurrentToken("ADMIN"))))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/admin/access").cookie(sessionCookie(storedSessionWithCurrentToken("USER"))).with(csrfLikeTheBrowser()))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/admin/access").cookie(sessionCookie(storedSessionWithCurrentToken("ADMIN"))).with(csrfLikeTheBrowser()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.expiresAt").isNumber())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
+        for (String path : List.of("/admin-ui/index.html", "/admin/assets/test.js", "/admin/unknown")) {
             mvc.perform(get(path).cookie(sessionCookie(storedSessionWithCurrentToken("ADMIN"))))
                     .andExpect(status().isNotFound());
         }
         assertThat(BACKEND.authorizationByPath).isEmpty();
     }
 
-    private List<String> adminAssetPaths() throws IOException {
-        String directory = System.getProperty("admin.build.directory");
-        if (directory == null) return List.of("/admin/assets/test.js", "/admin/assets/test.css");
-        try (var files = java.nio.file.Files.list(java.nio.file.Path.of(directory, "assets"))) {
-            var paths = files.filter(java.nio.file.Files::isRegularFile)
-                    .map(path -> "/admin/assets/" + path.getFileName()).toList();
-            assertThat(paths).isNotEmpty();
-            return paths;
-        }
-    }
-
     @Test
-    void realHttpHidesAdminHtmlAndBuiltAssetsFromOrdinarySessions() throws Exception {
+    void realHttpMasksAdminEntryLikeAnOrdinaryMissingPath() throws Exception {
         Cookie session = sessionCookie(storedSessionWithCurrentToken("USER"));
-        var paths = new ArrayList<>(List.of("/admin", "/admin/users"));
-        paths.addAll(adminAssetPaths());
         try (var client = HttpClient.newHttpClient()) {
             var missing = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/missing"))
                     .header("Accept", "application/json")
                     .header("Cookie", session.getName() + "=" + session.getValue()).build(),
                     HttpResponse.BodyHandlers.ofString());
-            for (String path : paths) {
+            for (String path : List.of("/admin", "/admin/users", "/admin/access")) {
                 var masked = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                         .header("Accept", "application/json")
                         .header("Cookie", session.getName() + "=" + session.getValue()).build(),
@@ -477,26 +464,17 @@ class GatewayBffTests {
                     assertThat(masked.headers().allValues(header)).as(path + ": " + header)
                             .isEqualTo(missing.headers().allValues(header));
                 }
-                assertThat(masked.body()).doesNotContain(ADMIN_PREFIX + "", "<script");
+                assertThat(masked.body()).doesNotContain(ADMIN_PREFIX, "<script");
             }
         }
-        assertThat(BACKEND.authorizationByPath).isEmpty();
     }
 
     @Test
-    void protectedHtmlReferencesOnlyProtectedAssets() throws Exception {
-        var html = mvc.perform(get("/admin").cookie(sessionCookie(storedSessionWithCurrentToken("ADMIN"))))
-                .andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith("text/html"))
-                .andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("/admin/assets/");
-        assertThat(html).doesNotContain("src=\"/assets/", "href=\"/assets/");
-        for (String asset : adminAssetPaths()) {
-            var response = mvc.perform(get(asset).cookie(sessionCookie(storedSessionWithCurrentToken("ADMIN"))))
-                    .andExpect(status().isOk()).andReturn().getResponse();
-            assertThat(response.getContentAsByteArray()).isNotEmpty();
-            if (asset.endsWith(".js")) assertThat(response.getContentType()).contains("javascript");
-            if (asset.endsWith(".css")) assertThat(response.getContentType()).contains("text/css");
+    void productionGatewayDoesNotServeAdminCdnFiles() throws Exception {
+        for (String path : List.of("/admin-app/", "/admin-app/index.html", "/admin-app/assets/test.js")) {
+            mvc.perform(get(path).cookie(sessionCookie(storedSessionWithCurrentToken("ADMIN"))))
+                    .andExpect(status().isNotFound());
+            mvc.perform(get(path)).andExpect(status().isNotFound());
         }
     }
 
@@ -815,6 +793,12 @@ class GatewayBffTests {
         private static final RSAKey KEY = key();
         private static final String ADMIN_TOKEN = jwt("ADMIN", "42", PUBLIC_URL, 900);
         private static final String USER_TOKEN = jwt("USER", "42", PUBLIC_URL, 900);
+
+        private static String privateKey() {
+            try {
+                return Base64.getEncoder().encodeToString(KEY.toPrivateKey().getEncoded());
+            } catch (JOSEException e) { throw new IllegalStateException(e); }
+        }
 
         private static RSAKey key() {
             try {
