@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Registration. Rules: workspace DECISIONS.md (2026-11-18). Errors never reveal whether an email is registered;
  * a taken username may be named, because usernames are public. Login is Spring Security's form login now.
+ * Public sign-up waits for its email code ({@link RegistrationService}); admins create accounts directly.
  */
 @Service
 @RequiredArgsConstructor
@@ -28,17 +29,14 @@ public class AuthService {
     private final UserRepository users;
     private final PasswordEncoder passwords;
     private final EmailVerificationService verification;
+    private final RegistrationService registrations;
 
     /**
-     * Creates an unverified USER account. The username is checked first, so when both are taken the answer is
-     * the harmless {@code USERNAME_TAKEN}. The cheap checks run before BCrypt, so a rejected request costs no hashing.
+     * Keeps a USER sign-up until its emailed code is entered; no account exists before that. The username is checked
+     * first, so when both are taken the answer is the harmless {@code USERNAME_TAKEN}.
      */
-    @Transactional
-    public User register(RegisterDTO request) {
-        User user = create(request, UserRole.USER);
-        user.markEmailUnverified();
-        verification.issue(user, true);
-        return user;
+    public void register(RegisterDTO request) {
+        registrations.register(request);
     }
 
     /**
@@ -50,14 +48,24 @@ public class AuthService {
         return create(request, java.util.Objects.requireNonNull(role, "role"));
     }
 
+    /**
+     * One endpoint confirms both kinds of address: an account's changed email, else a pending sign-up. Registering
+     * never starts with a taken address, so an address belongs to at most one of them.
+     */
     @Transactional
     public boolean verifyEmail(String email, String code) {
-        return verification.verify(email, code);
+        return users.existsByEmailIgnoringCase(email)
+                ? verification.verify(email, code)
+                : registrations.verify(email, code);
     }
 
     @Transactional
     public void resendVerification(String email) {
-        verification.resend(email);
+        if (users.existsByEmailIgnoringCase(email)) {
+            verification.resend(email);
+        } else {
+            registrations.resend(email);
+        }
     }
 
     private User create(RegisterDTO request, UserRole role) {
@@ -87,15 +95,15 @@ public class AuthService {
         return user;
     }
 
-    private static ConflictException usernameTaken() {
+    static ConflictException usernameTaken() {
         return new ConflictException(ErrorType.USERNAME_TAKEN, "Username is already taken");
     }
 
-    private static ConflictException registrationFailed() {
+    static ConflictException registrationFailed() {
         return new ConflictException(ErrorType.REGISTRATION_FAILED, "Registration failed, please check your details");
     }
 
-    private static String violatedConstraint(DataIntegrityViolationException e) {
+    static String violatedConstraint(DataIntegrityViolationException e) {
         for (Throwable cause = e; cause != null; cause = cause.getCause()) {
             if (cause instanceof ConstraintViolationException violation) {
                 return violation.getConstraintName();

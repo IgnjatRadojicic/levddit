@@ -3,9 +3,7 @@ package com.levi9.reddit.auth.security;
 import com.levi9.reddit.auth.MutableClock;
 import com.levi9.reddit.auth.config.SecurityConfig;
 import com.levi9.reddit.auth.controller.AuthController;
-import com.levi9.reddit.auth.entity.User;
 import com.levi9.reddit.auth.service.AuthService;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -25,7 +23,6 @@ import java.time.Duration;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -66,17 +63,12 @@ class RateLimitTest {
     @MockitoBean
     private AuthService auth;
 
-    @BeforeEach
-    void serviceSucceeds() {
-        when(auth.register(any())).thenReturn(new User("marko", "marko@example.test", "hash", "Marko", "Markovic"));
-    }
-
     @Test
     void allowsThreeAttemptsPerClientThenAnswers429WithRetryAfter() throws Exception {
         String client = "203.0.113.1";
 
         for (int i = 0; i < 3; i++) {
-            register(client).andExpect(status().isCreated());
+            register(client).andExpect(status().isAccepted());
         }
 
         register(client)
@@ -118,7 +110,7 @@ class RateLimitTest {
         }
 
         register(busy).andExpect(status().isTooManyRequests());
-        register("203.0.113.5").andExpect(status().isCreated());
+        register("203.0.113.5").andExpect(status().isAccepted());
     }
 
     @Test
@@ -132,7 +124,7 @@ class RateLimitTest {
         register(client).andExpect(status().isTooManyRequests());
 
         clock.advance(Duration.ofSeconds(1));
-        register(client).andExpect(status().isCreated());
+        register(client).andExpect(status().isAccepted());
         register(client).andExpect(status().isTooManyRequests());
     }
 

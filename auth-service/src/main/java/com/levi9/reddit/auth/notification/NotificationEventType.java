@@ -4,5 +4,8 @@ package com.levi9.reddit.auth.notification;
 public enum NotificationEventType {
     USER_REGISTERED,
     USER_BANNED,
-    EMAIL_VERIFICATION
+    /** A changed address of an existing account. */
+    EMAIL_VERIFICATION,
+    /** A public sign-up's code. There is no user yet: notification-service looks the pending registration up. */
+    REGISTRATION_VERIFICATION
 }
