@@ -1,3 +1,4 @@
+import { readAdminApiPrefix } from './scripts/admin-api-config.mjs'
 import { resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -21,12 +22,53 @@ const welcomeSlash: Plugin = {
   },
 }
 
+/** Source files that belong only to the protected admin build. */
+const adminSource = /\/src\/(?:pages\/admin\/|shared\/api\/admin|app\/admin-(?:main|routes))/
+
+// Development is local-only: keep ordinary requests for admin source out of the
+// public Vite server. Protected admin assets are served by the gateway instead.
+const privateAdminSource: Plugin = {
+  name: 'private-admin-source',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      let path: string
+      try { path = decodeURIComponent((req.url ?? '').split('?')[0] ?? '').replaceAll('\\', '/') }
+      catch { res.statusCode = 400; res.end(); return }
+      if (adminSource.test(path) || path.includes('/dist-admin/') || path.endsWith('/dist-admin') ||
+          path.endsWith('/admin.html') || path.endsWith('/scripts/finish-build.mjs') || /\.test\.[^/]+$/.test(path)) {
+        res.statusCode = 404
+        res.end()
+        return
+      }
+      next()
+    })
+  },
+}
+
+/**
+ * The public build compiles __ADMIN_API_PREFIX__ as '', so a prefix search of dist/ cannot catch admin code that slips
+ * in through an import. Fail the build instead when any admin module ends up in a public chunk.
+ */
+const publicBuildExcludesAdmin: Plugin = {
+  name: 'public-build-excludes-admin',
+  apply: (_config, { command, mode }) => command === 'build' && mode !== 'admin',
+  generateBundle(_options, bundle) {
+    for (const output of Object.values(bundle)) {
+      if (output.type !== 'chunk') continue
+      const leaked = Object.entries(output.modules)
+        .filter(([id, module]) => module.renderedLength > 0 && adminSource.test(id.replaceAll('\\', '/')))
+        .map(([id]) => id)
+      if (leaked.length) this.error(`Public chunk ${output.fileName} contains admin modules: ${leaked.join(', ')}`)
+    }
+  },
+}
+
 /**
  * The gateway's paths, the same list as nginx.conf. '/api' covers '/api-docs' too; the logout key is a regex so it
  * matches /logout exactly. Everything else, /signin and /signup included, is the React app.
  */
 const gatewayPaths = [
-  '/api', '/oauth2', '/login/oauth2', '^/logout$', '/connect', '/.well-known', '/swagger-ui', '/v3/api-docs',
+  '/api', '/admin', '/oauth2', '/login/oauth2', '^/logout$', '/connect', '/.well-known', '/swagger-ui', '/v3/api-docs',
   '^/robots\\.txt$', '^/sitemap(?:-[a-z]+(?:-[0-9]+)?)?\\.xml$',
 ]
 /**
@@ -65,8 +107,10 @@ export default defineConfig(({ command, mode }) => {
     },
   }
   return {
-    plugins: [react(), tailwindcss(), welcomeSlash, welcomeMetadata],
-    define: { 'import.meta.env.VITE_PUBLIC_ORIGIN': JSON.stringify(origin) },
+    plugins: [privateAdminSource, publicBuildExcludesAdmin, react(), tailwindcss(), welcomeSlash, welcomeMetadata],
+    define: { 'import.meta.env.VITE_PUBLIC_ORIGIN': JSON.stringify(origin), __ADMIN_API_PREFIX__: JSON.stringify(mode === 'admin' || mode === 'test' ? readAdminApiPrefix(resolve(import.meta.dirname, '../config/admin-api.properties')) : '') },
+    base: mode === 'admin' ? '/admin-app/' : '/',
+    publicDir: mode === 'admin' ? false : 'public',
     resolve: { alias: { '@': resolve(import.meta.dirname, 'src') } },
     // Port 3000 is the public origin (the issuer, and where logins come back to), so the dev server must run there.
     // Compose's frontend container uses it too: run one or the other (docker compose stop frontend).
@@ -76,8 +120,9 @@ export default defineConfig(({ command, mode }) => {
       proxy: Object.fromEntries(gatewayPaths.map(path => [path, toGateway])),
     },
     build: {
+      outDir: mode === 'admin' ? 'dist-admin' : 'dist',
       rollupOptions: {
-        input: {
+        input: mode === 'admin' ? resolve(import.meta.dirname, 'admin.html') : {
           app: resolve(import.meta.dirname, 'index.html'),
           welcome: resolve(import.meta.dirname, 'welcome/index.html'),
         },

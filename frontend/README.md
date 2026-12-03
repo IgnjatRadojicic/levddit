@@ -4,10 +4,10 @@ React, TypeScript, Vite, React Router and Tailwind v4.
 
 ```bash
 npm ci
-npm run dev     # http://localhost:3000
+npm run dev     # http://localhost:3000; gateway required for /admin
 npm run lint
 npm test        # unit tests (Vitest)
-APP_PUBLIC_URL=https://forum.example npm run build # use the real public origin for a deployable build
+APP_PUBLIC_URL=https://forum.example npm run build # public dist/ and protected dist-admin/
 ```
 
 ## Public metadata
@@ -67,6 +67,9 @@ cached account data and follows the existing logout flow; if logout fails, only 
 ## Administration
 
 The admin area at `/admin` includes community management, user ban/unban, and post moderation.
+The gateway serves the separately built `dist-admin` HTML and assets only to verified administrators.
+Never publish `dist-admin` to the public frontend bucket. The Vite development server is for local use,
+not a security boundary; `/admin` is proxied to the gateway and uses its installed admin build.
 See [the admin flow and backend coverage](docs/ADMIN.md) for supported operations and current API gaps.
 
 ## Styling

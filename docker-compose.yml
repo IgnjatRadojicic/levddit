@@ -24,7 +24,9 @@ services:
       retries: 10
 
   auth-service:
-    build: ./auth-service
+    build:
+      context: .
+      dockerfile: auth-service/Dockerfile
     environment:
       <<: *db-env
       SPRING_PROFILES_ACTIVE: dev   # local shortcuts (generated JWT key, local client secret): application-dev.yml
@@ -113,7 +115,9 @@ services:
         condition: service_started
 
   gateway:
-    build: ./gateway
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
     ports:
       - "8080:8080"
     environment:
@@ -123,7 +127,12 @@ services:
       COMMUNITY_SERVICE_URL: http://community-service:8082
       POST_SERVICE_URL: http://post-service:8083
       NOTIFICATION_SERVICE_URL: http://notification-service:8084
+      ADMIN_UI_LOCATION: file:/opt/admin-ui/
+    volumes:
+      - admin-ui:/opt/admin-ui:ro
     depends_on:
+      admin-ui-build:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       auth-service:
@@ -135,13 +144,28 @@ services:
       notification-service:
         condition: service_started
 
+  # Local-only static artifacts, kept outside the gateway image and JAR.
+  admin-ui-build:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: admin-artifacts
+      args:
+        APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:3000}
+    volumes:
+      - admin-ui:/output
+
   frontend:
     build:
-      context: ./frontend
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:3000}
     ports:
       - "3000:80"
     depends_on:
       - gateway
 
 volumes:
+  admin-ui:
   postgres-data:

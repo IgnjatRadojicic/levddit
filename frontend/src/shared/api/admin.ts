@@ -1,3 +1,4 @@
+declare const __ADMIN_API_PREFIX__: string
 import type { RegisterRequest } from './contracts/auth'
 import type { UserProfileResponse } from './contracts/users'
 import type { PageResponse } from './contracts/common'
@@ -60,13 +61,13 @@ export interface ModerationComment {
 }
 
 const communityPath = (name: string) => `/api/communities/${encodeURIComponent(name)}`
-const banPath = (username: string) => `/api/admin/users/${encodeURIComponent(username)}/ban`
+const banPath = (username: string) => `${__ADMIN_API_PREFIX__}/users/${encodeURIComponent(username)}/ban`
 
 /** Admin writes use the gateway session and CSRF handling, never the mock session. */
 export const adminApi = {
-  updateUser: (username: string, body: AdminUpdateUserRequest) => http<UserProfileResponse>(`/api/admin/users/${encodeURIComponent(username)}`, { method: 'PATCH', body }),
-  createUser: (body: AdminCreateUserRequest) => http<UserProfileResponse>('/api/admin/users', { method: 'POST', body }),
-  users: (filters: AdminUserFilters) => http<PageResponse<AdminUser>>('/api/admin/users', { query: { ...filters } }),
+  updateUser: (username: string, body: AdminUpdateUserRequest) => http<UserProfileResponse>(`${__ADMIN_API_PREFIX__}/users/${encodeURIComponent(username)}`, { method: 'PATCH', body }),
+  createUser: (body: AdminCreateUserRequest) => http<UserProfileResponse>(`${__ADMIN_API_PREFIX__}/users`, { method: 'POST', body }),
+  users: (filters: AdminUserFilters) => http<PageResponse<AdminUser>>(`${__ADMIN_API_PREFIX__}/users`, { query: { ...filters } }),
   communities: ({ status, ...filters }: AdminCommunityFilters) => http<PageResponse<AdminCommunity>>('/api/communities', {
     query: { ...filters, inactive: status === 'active' ? 'false' : status === 'inactive' ? 'true' : 'all' },
   }),

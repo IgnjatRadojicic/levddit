@@ -21,6 +21,8 @@ server:
         max-age: 30d
 
 spring:
+  config:
+    import: classpath:admin-api.properties
   application:
     name: gateway
   datasource:

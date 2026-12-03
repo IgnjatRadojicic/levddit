@@ -44,6 +44,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class AdminBanTests {
+    private static final String ADMIN_PREFIX = adminPrefix();
+    private static String adminPrefix() {
+        try (var stream = AdminBanTests.class.getResourceAsStream("/admin-api.properties")) {
+            var properties = new java.util.Properties();
+            properties.load(stream);
+            return properties.getProperty("app.admin-api-prefix");
+        } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+    }
+
     private static final String ISSUER = "http://localhost:3000";
 
     @Autowired
@@ -126,7 +135,7 @@ class AdminBanTests {
 
     @Test
     void withoutATokenNothingHappens() throws Exception {
-        mvc.perform(post("/api/admin/users/marko/ban").contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"spam\"}"))
+        mvc.perform(post(ADMIN_PREFIX + "/users/marko/ban").contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"spam\"}"))
                 .andExpect(status().isUnauthorized());
 
         assertThat(users.findById(marko.getId()).orElseThrow().isBanned()).isFalse();
@@ -137,7 +146,7 @@ class AdminBanTests {
         String adminToken = token(admin, "ADMIN");
         ban("marko", adminToken).andExpect(status().isNoContent());
 
-        mvc.perform(delete("/api/admin/users/marko/ban").header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+        mvc.perform(delete(ADMIN_PREFIX + "/users/marko/ban").header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isNoContent());
 
         assertThat(users.findById(marko.getId()).orElseThrow().isBanned()).isFalse();
@@ -158,15 +167,15 @@ class AdminBanTests {
     /** The prefix alone is the rule: even a path with no endpoint behind it is refused to a user, not just "not found". */
     @Test
     void everythingUnderTheAdminPrefixIsAdminOnlyByItsPath() throws Exception {
-        mvc.perform(get("/api/admin/users/marko/anything").header(HttpHeaders.AUTHORIZATION, "Bearer " + token(other, "USER")))
+        mvc.perform(get(ADMIN_PREFIX + "/users/marko/anything").header(HttpHeaders.AUTHORIZATION, "Bearer " + token(other, "USER")))
                 .andExpect(status().isForbidden());
-        mvc.perform(get("/api/admin/users/marko/anything").header(HttpHeaders.AUTHORIZATION, "Bearer " + token(admin, "ADMIN")))
+        mvc.perform(get(ADMIN_PREFIX + "/users/marko/anything").header(HttpHeaders.AUTHORIZATION, "Bearer " + token(admin, "ADMIN")))
                 .andExpect(status().isNotFound());
-        mvc.perform(get("/api/admin/users/marko/anything")).andExpect(status().isUnauthorized());
+        mvc.perform(get(ADMIN_PREFIX + "/users/marko/anything")).andExpect(status().isUnauthorized());
     }
 
     private ResultActions ban(String username, String bearer) throws Exception {
-        return mvc.perform(post("/api/admin/users/{username}/ban", username)
+        return mvc.perform(post(ADMIN_PREFIX + "/users/{username}/ban", username)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"reason\":\"spam\"}"));

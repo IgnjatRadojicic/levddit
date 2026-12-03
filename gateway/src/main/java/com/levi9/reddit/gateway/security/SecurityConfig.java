@@ -4,8 +4,10 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.PropertySource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -31,17 +33,18 @@ import java.io.IOException;
  * Services still independently decide who may call what; other routes retain their existing behavior.
  */
 @Configuration(proxyBeanMethods = false)
+@PropertySource("classpath:admin-api.properties")
 class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, ClientRegistrationRepository registrations,
                                             OAuthProperties oauth, JsonMapper json,
                                             OAuth2AuthorizedClientManager clients, JwtDecoder adminAccessTokenDecoder,
-                                            RefreshTokenRevoker refreshTokenRevoker) throws Exception {
+                                            RefreshTokenRevoker refreshTokenRevoker, @Value("${app.admin-api-prefix}") String prefix) throws Exception {
         PathPatternRequestMatcher.Builder path = PathPatternRequestMatcher.withDefaults();
         var csrfTokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
         http
-                .addFilterBefore(new AdminMaskingFilter(clients, adminAccessTokenDecoder, csrfTokens), CsrfFilter.class)
+                .addFilterAfter(new AdminMaskingFilter(clients, adminAccessTokenDecoder, csrfTokens, prefix), CsrfFilter.class)
                 // The session cookie goes along on every request, so every state-changing call needs the token from
                 // the XSRF-TOKEN cookie in the X-XSRF-TOKEN header. Login and register are left to auth-service,
                 // which checks its own token: one request should not need two.

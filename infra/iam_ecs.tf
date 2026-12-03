@@ -36,6 +36,7 @@ data "aws_iam_policy_document" "ecs_execution_secrets" {
       aws_db_instance.this.master_user_secret[0].secret_arn,
       aws_secretsmanager_secret.gateway_client_secret.arn,
       aws_secretsmanager_secret.jwt_private_key.arn,
+      aws_secretsmanager_secret.admin_cdn_private_key.arn,
     ]
   }
 }

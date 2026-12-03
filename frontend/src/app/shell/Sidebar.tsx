@@ -23,6 +23,7 @@ function SidebarLink({ to, icon, label, rail, end }: { to: string; icon: ReactNo
     <NavLink
       to={to}
       end={end}
+      reloadDocument={to === routes.admin}
       title={rail ? label : undefined}
       className={cn(
         'transition-[padding,gap] duration-240 ease-in-out motion-reduce:transition-none flex min-h-10 items-center gap-3 rounded-sm px-3 text-small font-medium text-muted hover:bg-surface hover:text-ink',

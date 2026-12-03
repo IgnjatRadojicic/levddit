@@ -7,7 +7,8 @@
     "jsx-a11y"
   ],
   "ignorePatterns": [
-    "dist/**"
+    "dist/**",
+    "dist-admin/**"
   ],
   "rules": {
     "react/rules-of-hooks": "error",

@@ -21,6 +21,8 @@ env:
   TF_VERSION: "1.17.2"
   AWS_REGION: eu-central-1
   TF_DIR: infra
+  TF_VAR_admin_cdn_public_keys: ${{ vars.ADMIN_CDN_PUBLIC_KEYS }}
+  TF_VAR_admin_cdn_active_key: ${{ vars.ADMIN_CDN_ACTIVE_KEY }}
 
 jobs:
   plan:

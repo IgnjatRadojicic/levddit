@@ -1,7 +1,9 @@
 package com.levi9.reddit.auth.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.PropertySource;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -13,7 +15,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * auth-service's own API, {@code /api/users/**} and the admin routes under {@code /api/admin/**}, as a resource
+ * auth-service's own API, {@code /api/users/**} and the admin routes under {@code configured admin prefix/**}, as a resource
  * server: the same as any service behind the gateway.
  * The gateway sends the user's access token; this chain accepts that and nothing else.
  * <p>
@@ -25,13 +27,14 @@ import org.springframework.security.web.SecurityFilterChain;
  * annotations are silently ignored, and any logged-in user would pass.
  */
 @Configuration(proxyBeanMethods = false)
+@PropertySource("classpath:admin-api.properties")
 @EnableMethodSecurity
 public class UserApiSecurityConfig {
 
     @Bean
     @Order(2)
-    SecurityFilterChain userApiChain(HttpSecurity http) throws Exception {
-        http.securityMatcher("/api/users/**", "/api/admin/**")
+    SecurityFilterChain userApiChain(HttpSecurity http, @Value("${app.admin-api-prefix}") String prefix) throws Exception {
+        http.securityMatcher("/api/users/**", prefix + "/**")
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(AbstractHttpConfigurer::disable)
                 .oauth2ResourceServer(resourceServer -> resourceServer
@@ -41,7 +44,7 @@ public class UserApiSecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/users/public/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/users/public/id/*").permitAll()
                         // The team's prefix for admin routes: any endpoint under it is admin-only by its path alone.
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers(prefix + "/**").hasRole("ADMIN")
                         .anyRequest().authenticated());
         return http.build();
     }
