@@ -24,7 +24,7 @@ const post: PostResponse = {
   updatedAt: null,
   images: [],
 }
-const community: CommunityResponse = { name: 'react', memberCount: 12 }
+const community: CommunityResponse = { name: 'react', memberCount: 12, joined: false }
 const user: MeResponse = { id: 1, username: 'demo', roles: ['USER'] }
 
 function page<T>(content: T[], totalElements = content.length): PageResponse<T> {
@@ -128,13 +128,32 @@ describe('DiscoverPage', () => {
   })
 
   it('lists only joined communities in the Joined view, without posts or a sort control', () => {
-    const html = render('/communities?view=joined', { me: user, joined: page([community]) })
+    const html = render('/communities?view=joined', { me: user, joined: page([{ ...community, joined: true }]) })
     expect(html).toContain('>Your communities</h2>')
     expect(html).toContain('l/react')
-    expect(html).toContain('>Joined</span>')
+    expect(html).toContain('Leave</button>')
     expect(html).not.toContain('id="discover-posts-title"')
     expect(html).not.toContain('community-sort')
-    expect(html).not.toContain('>Join</button>')
+    expect(html).not.toContain('Join</button>')
+  })
+
+  it('offers Leave on a community the caller already joined, and Join on the others', () => {
+    const html = render('/communities', {
+      ...discoverySeed,
+      me: user,
+      communities: page([{ ...community, joined: true }, { name: 'vue', memberCount: 3, joined: false }]),
+    })
+    const react = html.slice(html.indexOf('l/react'), html.indexOf('l/vue'))
+    const vue = html.slice(html.indexOf('l/vue'))
+    expect(react).toContain('Leave</button>')
+    expect(react).not.toContain('Join</button>')
+    expect(vue).toContain('Join</button>')
+  })
+
+  it('sends a logged-out visitor to log in from a community row', () => {
+    const html = render('/communities', { ...discoverySeed, me: null })
+    expect(html).toContain('aria-label="Log in to join l/react"')
+    expect(html).not.toContain('Join</button>')
   })
 
   it('asks a logged-out visitor to log in for the Joined view', () => {
