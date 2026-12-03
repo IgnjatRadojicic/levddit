@@ -16,6 +16,7 @@ import com.levi9.reddit.post.entity.Actor;
 import com.levi9.reddit.post.entity.CommunityPostBarrier;
 import com.levi9.reddit.post.entity.Post;
 import com.levi9.reddit.post.exception.CommunityServiceUnavailableException;
+import com.levi9.reddit.post.notification.NotificationEventPublisher;
 import com.levi9.reddit.post.repository.CommunityPostBarrierRepository;
 import com.levi9.reddit.post.repository.PostRepository;
 import com.levi9.reddit.post.storage.ImageStorage;
@@ -134,6 +135,11 @@ class PostCreateTransactionTest {
         @Bean
         ImageStorage imageStorage() {
             return mock(ImageStorage.class);
+        }
+
+        @Bean
+        NotificationEventPublisher notifications() {
+            return mock(NotificationEventPublisher.class);
         }
 
         @Bean

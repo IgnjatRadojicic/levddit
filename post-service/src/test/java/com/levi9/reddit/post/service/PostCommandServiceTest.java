@@ -28,6 +28,9 @@ import com.levi9.reddit.post.exception.PostNotFoundException;
 import com.levi9.reddit.post.exception.PostRemovalForbiddenException;
 import com.levi9.reddit.post.exception.TooManyImagesException;
 import com.levi9.reddit.post.exception.UnsupportedImageTypeException;
+import com.levi9.reddit.post.notification.NotificationEventPublisher;
+import com.levi9.reddit.post.notification.NotificationEventType;
+import com.levi9.reddit.post.notification.NotificationPayload;
 import com.levi9.reddit.post.repository.CommunityPostBarrierRepository;
 import com.levi9.reddit.post.repository.PostRepository;
 import com.levi9.reddit.post.storage.ImageStorage;
@@ -43,6 +46,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -60,8 +64,10 @@ class PostCommandServiceTest {
     private final CommunityPostBarrierRepository barriers = mock(CommunityPostBarrierRepository.class);
     private final CommunityDirectory communities = mock(CommunityDirectory.class);
     private final ImageStorage imageStorage = mock(ImageStorage.class);
+    private final NotificationEventPublisher notifications = mock(NotificationEventPublisher.class);
     private final PostCommandService service = new PostCommandService(
-            posts, communities, new NewPostWriter(posts, barriers, imageStorage), new ImageSanitizer(), Clock.fixed(NOW, ZoneOffset.UTC));
+            posts, communities, new NewPostWriter(posts, barriers, imageStorage), new ImageSanitizer(),
+            Clock.fixed(NOW, ZoneOffset.UTC), notifications);
 
     @BeforeEach
     void openBarrier() {
@@ -354,6 +360,7 @@ class PostCommandServiceTest {
 
         @BeforeEach
         void postExists() {
+            ReflectionTestUtils.setField(post, "id", POST_ID);
             when(posts.findByIdForUpdate(POST_ID)).thenReturn(Optional.of(post));
         }
 
@@ -365,6 +372,7 @@ class PostCommandServiceTest {
             assertThat(post.getRemovedAt()).isEqualTo(NOW);
             assertThat(post.getRemovedBy()).isEqualTo(AUTHOR.id());
             verify(posts, never()).delete(any());
+            verifyNoInteractions(notifications);
         }
 
         @Test
@@ -372,6 +380,8 @@ class PostCommandServiceTest {
             service.delete(POST_ID, ADMIN);
 
             assertThat(post.getRemovedBy()).isEqualTo(ADMIN.id());
+            verify(notifications).publishAfterCommit(NotificationEventType.POST_REMOVED,
+                    new NotificationPayload.PostRemoved(POST_ID, AUTHOR.id(), "Title", ADMIN.id()));
         }
 
         @Test
@@ -380,6 +390,16 @@ class PostCommandServiceTest {
             service.delete(POST_ID, ADMIN);
 
             assertThat(post.getRemovedBy()).isEqualTo(AUTHOR.id());
+            verifyNoInteractions(notifications);
+        }
+
+        @Test
+        void repeatedAdminRemovalPublishesOnlyOnce() {
+            service.delete(POST_ID, ADMIN);
+            service.delete(POST_ID, ADMIN);
+
+            verify(notifications, times(1)).publishAfterCommit(NotificationEventType.POST_REMOVED,
+                    new NotificationPayload.PostRemoved(POST_ID, AUTHOR.id(), "Title", ADMIN.id()));
         }
 
         @Test
@@ -387,6 +407,7 @@ class PostCommandServiceTest {
             assertThatThrownBy(() -> service.delete(POST_ID, STRANGER))
                     .isInstanceOf(PostRemovalForbiddenException.class);
             assertThat(post.isRemoved()).isFalse();
+            verifyNoInteractions(notifications);
         }
 
         @Test
