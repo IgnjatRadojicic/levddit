@@ -244,18 +244,6 @@ is read-only, and the apply and image-push roles only work from `main`. State is
 
 While RDS is stopped, a plan that changes the RDS instance fails to apply. Start the instance first.
 
-## Status
-
-| Area | State |
-| --- | --- |
-| Database schemas + migrations | done |
-| Gateway routing, CORS, JWT verification | done |
-| Auth: JWKS endpoint, delete user | done |
-| Auth: register / login / refresh | in progress |
-| Communities CRUD | in progress |
-| Posts, comments, votes | in progress |
-| AWS deployment | backend runs on ECS Fargate; React is built on `main` and served from S3 through CloudFront |
-
 ## Run it locally
 
 Requires Docker. For the backend checks without Docker Compose, you need Java 25.
