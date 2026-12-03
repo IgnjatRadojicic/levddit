@@ -123,7 +123,7 @@ describe('register', () => {
       expect(JSON.parse(String(init?.body))).toEqual({ email: 'ana@example.test', code: '012345' })
       const headers = new Headers(init?.headers)
       expect(headers.get('X-CSRF-TOKEN')).toBe('token-1')
-      expect(headers.get('X-XSRF-TOKEN')).toBe('gateway-token')
+      expect(headers.get('X-XSRF-TOKEN')).toBeNull() // the gateway leaves these to auth-service's own check
     })
 
     it('resends without revealing whether the address is registered', async () => {
@@ -134,7 +134,7 @@ describe('register', () => {
       expect(JSON.parse(String(init?.body))).toEqual({ email: 'ana@example.test' })
       const headers = new Headers(init?.headers)
       expect(headers.get('X-CSRF-TOKEN')).toBe('token-1')
-      expect(headers.get('X-XSRF-TOKEN')).toBe('gateway-token')
+      expect(headers.get('X-XSRF-TOKEN')).toBeNull() // the gateway leaves these to auth-service's own check
     })
   })
 })

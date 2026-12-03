@@ -87,7 +87,7 @@ export function SignUpPage() {
     },
     onSuccess: next => {
       if (next === false) {
-        setVerificationError('That code is incorrect or has expired. Request a new one and try again.')
+        setVerificationError('That code is incorrect or has expired, or this isn\'t the browser you signed up in. Request a new code, or sign up again here.')
       } else if (next) {
         window.location.assign(next.redirectUrl)
       } else if (pendingEmail) {

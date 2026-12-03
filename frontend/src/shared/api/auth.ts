@@ -20,15 +20,14 @@ export function logout(): Promise<RedirectResponse> {
   return http<RedirectResponse>('/logout', { method: 'POST' })
 }
 
-/** `GET /api/auth/csrf`: auth-service's token for login, registration and email verification. */
+/** `GET /api/auth/csrf`: auth-service's token for login, register and email verification (it also starts its session). */
 export function getCsrf(): Promise<CsrfResponse> {
   return http<CsrfResponse>('/api/auth/csrf')
 }
 
 /**
- * Runs an auth operation with a fresh auth-service token. Verification writes also use the gateway's XSRF token.
- * A plain 403 means a token was missing or stale: get a fresh auth-service token and try once more. A banned
- * account's 403 is a real answer.
+ * Runs a login, register or verification write with a fresh auth-service token. A plain 403 means the token was
+ * missing or stale (its session expired): get a new one and try once more. A banned account's 403 is a real answer.
  */
 async function withAuthCsrf<T>(send: (csrf: CsrfResponse) => Promise<T>): Promise<T> {
   try {
@@ -57,7 +56,8 @@ export function login({ email, password }: LoginRequest): Promise<RedirectRespon
 
 /**
  * `POST /api/auth/register`: keeps the sign-up and emails a code (202, no body). The account exists only once
- * `verifyEmail` succeeds. Errors: see `RegisterRequest`.
+ * `verifyEmail` succeeds in this same browser (auth-service's session remembers the sign-up). Errors: see
+ * `RegisterRequest`.
  */
 export function register(request: RegisterRequest): Promise<void> {
   return withAuthCsrf(csrf =>
@@ -77,6 +77,7 @@ export function verifyEmail(request: VerifyEmailRequest): Promise<VerifyEmailRes
       method: 'POST',
       body: request,
       headers: { [csrf.headerName]: csrf.token },
+      xsrf: false,
     }),
   )
 }
@@ -88,6 +89,7 @@ export function resendVerification(email: string): Promise<void> {
       method: 'POST',
       body: { email },
       headers: { [csrf.headerName]: csrf.token },
+      xsrf: false,
     }),
   )
 }
