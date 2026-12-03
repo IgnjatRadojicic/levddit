@@ -24,6 +24,7 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -82,6 +83,22 @@ class AuthControllerTest {
                 .andExpect(status().isForbidden());
 
         verifyNoInteractions(auth);
+    }
+
+    @Test
+    void emailVerificationAndResendArePublicButRequireCsrf() throws Exception {
+        when(auth.verifyEmail("marko@example.test", "012345")).thenReturn(true);
+
+        postJson("/api/auth/verify-email", """
+                {"email":"marko@example.test","code":"012345"}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verified").value(true));
+        postJson("/api/auth/resend-verification", """
+                {"email":"marko@example.test"}""")
+                .andExpect(status().isAccepted());
+
+        verify(auth).verifyEmail("marko@example.test", "012345");
+        verify(auth).resendVerification("marko@example.test");
     }
 
     // --- Bad input: 400 before the service runs ---

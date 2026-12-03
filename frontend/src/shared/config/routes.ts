@@ -24,9 +24,10 @@ export const routes = {
   
   /** Administrator overview. */
   admin: '/admin',
-  adminCommunities: '/admin/communities',
-  adminUsers: '/admin/users',
-  adminPosts: '/admin/posts',
+  adminApp: '/admin-app/',
+  adminCommunities: '/admin-app/communities',
+  adminUsers: '/admin-app/users',
+  adminPosts: '/admin-app/posts',
 
   /** The searchable community directory. */
   communities: communitiesPath,
@@ -62,4 +63,4 @@ export const POST_PATTERN = '/posts/:id'
 export const SUBMIT_PATTERN = '/l/:name/submit'
 
 /** Paths that leave the forum app and load another document (or a chain of redirects). */
-export const externalDocuments: readonly string[] = [routes.welcome, routes.login]
+export const externalDocuments: readonly string[] = [routes.welcome, routes.login, routes.admin]

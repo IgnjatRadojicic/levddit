@@ -86,14 +86,44 @@ picking up RDS password rotations.
   itself.
 
 ### Admin endpoint masking
-- The gateway conceals `/api/admin` and `/api/admin/**` from anonymous callers and non-admins with its normal
-  `404` error response, before CSRF validation or proxying. This includes unknown paths in that namespace.
-  Admins must log in through the existing login flow first.
+- Dedicated admin APIs use the stable demo prefix in `config/admin-api.properties`.
+  The old `/api/admin` prefix has no route. This 128-bit random suffix is an obscurity layer, not a credential.
+  CSRF runs first: protected writes without a valid token return `403`, just like writes to unknown API paths.
+  With valid CSRF (or a safe method), anonymous callers and non-admins receive the gateway's normal `404`.
+  This includes unknown paths in the namespace. Admins must log in through the existing login flow first.
+- The admin frontend is a separate build (`frontend/dist-admin/`), uploaded only to the private admin S3
+  bucket under `admin-app/`. `/admin` and the known `/admin/users`, `/admin/communities`, `/admin/posts`
+  entry routes authorize the existing gateway session, issue five-minute CloudFront signed cookies, and redirect
+  to `/admin-app/` and its child routes. Query strings survive this redirect. The gateway JAR/image contains no
+  admin frontend. The public `frontend/dist/` must never include the protected build; `npm run build` checks
+  that the public output does not contain the admin API prefix.
+- CloudFront's restricted `/admin-app/*` behavior must precede `/admin*`. It uses its own S3 origin, OAC, trusted
+  key group and SPA rewrite. HTML, JavaScript, CSS and other files all require a valid signed policy, including
+  cache hits. The signed policy grants only `https://<APP_PUBLIC_URL host>/admin-app/*`; cookies are host-only,
+  Secure, HttpOnly, SameSite=Lax and scoped to `/admin-app/`. The gateway authorization/redirect and renewal
+  responses are never cached. Direct unauthorized CDN requests return 403; gateway entry requests remain 404.
+- The app renews through CSRF-protected `POST /admin/access`, before expiry and when a tab resumes. The response
+  contains `expiresAt` in epoch milliseconds. Renewal uses the same session/access-token ADMIN check as entry;
+  CDN cookies never authorize API calls. An already-issued grant may survive logout/demotion until expiry,
+  and downloaded code cannot be revoked. Existing role freshness follows the access-token lifetime, not the
+  five-minute CDN grant. If a full document reload encounters an expired grant, reopen `/admin` (or its known
+  child entry path) to authorize again.
+- Local IDE/Maven runs use the `dev` profile only: build the frontend first and set
+  `ADMIN_UI_LOCATION=file:/absolute/path/to/frontend/dist-admin/` (include the trailing slash). The gateway
+  serves those files at `/admin-app/` after checking ADMIN; no CloudFront key or signed cookie is needed locally.
+  Docker Compose builds the `admin-artifacts` frontend target into a shared volume before the gateway starts.
+  Run `docker compose up --build`; the gateway mounts the files read-only, separate from its image/JAR.
+  Gateway, auth-service and frontend Docker builds use repository-root contexts so they can read shared
+  `config/admin-api.properties`. Only frontend builds need `APP_PUBLIC_URL` for SEO metadata.
+- Demo Swagger/OpenAPI remains available wherever the `dev` profile is enabled and reveals the demo prefix.
+  The checked-in prefix is also visible to repository readers. Before actual use, close documentation and
+  rotate `app.admin-api-prefix` in that file;
+  rebuild and deploy these components together. Rotation does not replace server-side ADMIN authorization.
 - The gate resolves (and when necessary refreshes) the session's access token, validates its signature, issuer,
   timestamps and subject, and checks its `roles` claim. It does not use the login-time ID-token roles returned
   by `/api/me`. An admin request relays exactly the checked token to auth-service; downstream JWT checks remain.
-- Access-token validation fetches public keys from `${AUTH_SERVICE_URL}/oauth2/jwks` and caches them. No new secret,
-  database lookup of user roles, session store, or deployment component is required. Keep this endpoint internally
+- Access-token validation fetches public keys from `${AUTH_SERVICE_URL}/oauth2/jwks` and caches them. The masking check needs no database lookup of user roles or separate session store. The CDN signer uses its
+  own Secrets Manager key, separate from auth-service token signing. Keep this endpoint internally
   reachable from the gateway. The current shared JWT contract does not enforce service audiences.
 - A rejected refresh ends the gateway session and returns `404` on admin paths. A token refresh or key-fetch
   infrastructure failure returns `503` with `Retry-After: 5`, keeping the session for retry.
@@ -107,12 +137,54 @@ picking up RDS password rotations.
   retain their existing behavior. Services must stay private and enforce permissions independently. Masking does
   not rate-limit probes, and no artificial delay or dummy database work is added.
 
+### Admin CDN signing keys and rollout
+
+Provisioning is explicit: no private signing key is generated by Terraform or committed to Git. Before production
+rollout, generate a dedicated 2048-bit RSA key pair on a secure machine (PKCS#8 private PEM):
+
+```sh
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out admin-cdn-private.pem
+openssl pkey -in admin-cdn-private.pem -pubout -out admin-cdn-public.pem
+```
+
+1. Set Terraform `admin_cdn_public_keys` to a map whose `initial` entry contains the public PEM text
+   and `admin_cdn_active_key = "initial"`. CI reads repository variables `ADMIN_CDN_PUBLIC_KEYS` (the same map
+   encoded as JSON, PEM newlines escaped as `\n`) and `ADMIN_CDN_ACTIVE_KEY`. These public values are not secrets.
+   Existing AWS plan/apply roles must allow the new CloudFront public-key/key-group and S3/Secrets Manager resources.
+2. Create the secret, with its value, outside Terraform before the first apply (the apply also updates the running
+   ECS gateway service, so a missing or empty secret would prevent replacement tasks from starting):
+   `aws secretsmanager create-secret --name levddit/admin-cdn-private-key --secret-string file://admin-cdn-private.pem`
+   (replace `levddit` if the project prefix differs). `infra/imports.tf` then adopts it into Terraform on the next
+   apply; delete that file once the apply has succeeded. Plans fail until the secret exists. Keep the private key
+   out of Terraform inputs/state and GitHub variables. (Done for the current environment, key `initial`.)
+3. Set repository `ADMIN_FRONTEND_BUCKET` from Terraform output `admin_frontend_bucket_name`; existing
+   `AWS_FRONTEND_DEPLOY_ROLE_ARN`, `FRONTEND_BUCKET`, `CLOUDFRONT_DISTRIBUTION_ID`, and `APP_PUBLIC_URL` remain required.
+   Run Frontend CI manually on main to publish both builds after configuring the bucket (it also runs
+   automatically on frontend/config/workflow changes). Deploy the new gateway image/task definition after the matching
+   private key is present and the admin build has been uploaded. Merely applying Terraform does not upload assets.
+4. Smoke-test anonymous/user entry (404), admin entry (three scoped cookies and redirect), direct CDN denial (403),
+   a deep-link refresh, CSRF rejection on renewal, successful renewal, logout, and independent API authorization.
+   Repeat the direct asset request after warming its edge cache to confirm the access restriction still applies.
+
+For rotation, add the new public key alongside the old key and apply first, keeping the old active key.
+Then update the private-key secret to the new PEM, switch `admin_cdn_active_key`, and apply to replace the
+gateway tasks. Do not restart old task definitions between updating the secret and applying the new key ID. ECS injects the public-key ID and
+private PEM at startup; replace tasks after changing either value. Keep both public keys trusted while any old
+signer tasks run and for at least five minutes after the last old grant; remove the old key only afterward.
+A mismatch fails closed. The signing key is independent of auth-service's JWT signing key.
+
+The deploy job uploads assets before HTML and retains old hashed chunks for open tabs. Admin browser caches
+revalidate (`max-age=0`), while CloudFront may cache assets for one day (`s-maxage=86400`); HTML uses `no-store`.
+Avoid deleting old current asset objects during deploys. A separate maintenance cleanup may delete sufficiently
+old, unreferenced chunks after the supported open-tab/rollback window; S3's noncurrent-version expiry alone does
+not delete retained current chunks.
+
 ### One origin: who routes the gateway's paths
 - The browser only ever talks to `APP_PUBLIC_URL`. Locally that's the frontend's nginx (`frontend/nginx.conf`) or
   the Vite dev server, which forward `/api/`, `/oauth2/`, `/login/oauth2/`, `/logout`, `/connect/` and
   `/.well-known/` to the gateway and serve React for everything else.
 - **AWS:** CloudFront is the front door and routes by path: the paths above go to the ALB, everything else to the
-  private S3 bucket. The ALB does not route by path; its listener forwards only requests carrying the secret
+  public-app S3 bucket, except `/admin-app/*`, which uses the restricted admin S3 origin. The ALB does not route by path; its listener forwards only requests carrying the secret
   `X-Origin-Verify` header to the gateway's target group (everything else gets 403). nginx's proxying is never used
   there. Swagger's paths stay out: it is off in production.
 
@@ -276,6 +348,12 @@ picking up RDS password rotations.
   `ses:SendEmail` only with that address as the sender.
 - The account is in the SES sandbox: it delivers only to addresses listed in `ses_verified_recipients`, at most 200
   emails a day. An email to anyone else is rejected, so notification-service must treat that as a permanent failure,
-  not retry it.
+  not retry it. The set currently includes the project test recipients; each owner must click SES's verification link
+  after Terraform creates the identity. Production access removes the recipient allowlist restriction.
+- `ivanovic.marina.003@gmail.com` is included as a sandbox test recipient in Terraform. After apply, its owner must
+  use AWS's 24-hour identity confirmation link before SES can deliver to it.
 - **After an apply that adds an address:** AWS emails it a confirmation link, valid for 24 hours. Its owner clicks it
   once. Until then SES won't send from or to that address.
+- Public registration sends a six-digit verification code, valid for 15 minutes. Auth-service stores only its BCrypt
+  hash and blocks password login until verification. Local Compose routes SMTP to Mailpit (`http://localhost:8025`),
+  so codes are visible in the local inbox; production continues to use SES.

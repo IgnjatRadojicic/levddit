@@ -6,7 +6,7 @@ import { ApiError } from '@/shared/api/errors'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { CommunityHeader } from './CommunityHeader'
 
-const community = { id: 1, creatorId: 42, name: 'backend', description: null, memberCount: 7, createdAt: '2026-11-20T10:00:00Z' }
+const community = { id: 1, creatorId: 42, name: 'backend', description: null, memberCount: 7, createdAt: '2026-11-20T10:00:00Z', joined: false }
 
 function render(creator?: { username: string }, status?: number) {
   const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } })

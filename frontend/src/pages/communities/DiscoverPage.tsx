@@ -268,11 +268,7 @@ export function DiscoverPage() {
             <>
               <ul aria-label={view === 'joined' ? 'Your communities' : 'Search results: communities'} aria-busy={communities.isPlaceholderData} className="grid gap-3">
                 {communityResults.map(community => (
-                  <CommunityListItem
-                    key={community.name}
-                    community={community}
-                    action={view === 'joined' ? <span className="flex-none text-label font-medium text-accent">Joined</span> : undefined}
-                  />
+                  <CommunityListItem key={community.name} community={community} />
                 ))}
               </ul>
               <Pagination

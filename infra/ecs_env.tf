@@ -43,6 +43,7 @@ locals {
       COMMUNITY_SERVICE_URL                             = "http://community-service:8082"
       POST_SERVICE_URL                                  = "http://post-service:8083"
       NOTIFICATION_SERVICE_URL                          = "http://notification-service:8084"
+      APP_ADMIN_CDN_KEY_PAIR_ID                         = aws_cloudfront_public_key.admin[var.admin_cdn_active_key].id
     })
     auth-service = merge(local.common_env, {
       APP_JWT_KEY_ID = var.jwt_key_id
@@ -88,6 +89,7 @@ locals {
   service_secrets = {
     gateway = {
       APP_OAUTH_GATEWAY_CLIENT_SECRET = aws_secretsmanager_secret.gateway_client_secret.arn
+      APP_ADMIN_CDN_PRIVATE_KEY       = aws_secretsmanager_secret.admin_cdn_private_key.arn
     }
     auth-service = {
       APP_OAUTH_GATEWAY_CLIENT_SECRET = aws_secretsmanager_secret.gateway_client_secret.arn

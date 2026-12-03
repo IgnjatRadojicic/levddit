@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getMe, login, logout, register } from './auth'
+import { getMe, login, logout, register, resendVerification, verifyEmail } from './auth'
 import { ApiError } from './errors'
 
 const fetchMock = vi.fn<typeof fetch>()
@@ -112,5 +112,25 @@ describe('register', () => {
     expect(url).toBe('/api/auth/register')
     expect(JSON.parse(String(init?.body))).toEqual(request)
     expect(new Headers(init?.headers).get('X-CSRF-TOKEN')).toBe('token-1')
+  })
+
+  describe('email verification', () => {
+    it('posts the code using auth-service CSRF and returns the verification result', async () => {
+      backend(json(200, { verified: true }))
+      await expect(verifyEmail({ email: 'ana@example.test', code: '012345' })).resolves.toEqual({ verified: true })
+      const [url, init] = sent()[0] ?? []
+      expect(url).toBe('/api/auth/verify-email')
+      expect(JSON.parse(String(init?.body))).toEqual({ email: 'ana@example.test', code: '012345' })
+      expect(new Headers(init?.headers).get('X-CSRF-TOKEN')).toBe('token-1')
+    })
+
+    it('resends without revealing whether the address is registered', async () => {
+      backend(new Response(null, { status: 202 }))
+      await expect(resendVerification('ana@example.test')).resolves.toBeUndefined()
+      const [url, init] = sent()[0] ?? []
+      expect(url).toBe('/api/auth/resend-verification')
+      expect(JSON.parse(String(init?.body))).toEqual({ email: 'ana@example.test' })
+      expect(new Headers(init?.headers).get('X-CSRF-TOKEN')).toBe('token-1')
+    })
   })
 })

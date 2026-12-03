@@ -9,6 +9,8 @@ import com.levi9.reddit.notification.event.NotificationMessage;
 import com.levi9.reddit.notification.event.UserBannedPayload;
 import com.levi9.reddit.notification.service.EmailService;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -66,7 +68,7 @@ class EmailSendingTests {
         awaitEmptyQueue();
         List<JsonNode> sent = emailsTo(address);
         assertThat(sent).hasSize(1);
-        assertThat(sent.getFirst().get("subject").asString()).isEqualTo("Your levddit account has been suspended");
+        assertThat(sent.getFirst().get("subject").asString()).isEqualTo("Your Levddit account has been suspended");
         assertThat(sent.getFirst().get("body").asString()).contains("Spam in three communities");
         assertThat(sent.getFirst().get("source").asString()).isEqualTo(TestcontainersConfiguration.SENDER);
         assertThat(rowsFor(eventId)).isEqualTo(1);
@@ -82,7 +84,23 @@ class EmailSendingTests {
 
         awaitEmptyQueue();
         assertThat(emailsTo(address)).singleElement()
-                .satisfies(email -> assertThat(email.get("subject").asString()).isEqualTo("Welcome to levddit, ana"));
+                .satisfies(email -> assertThat(email.get("subject").asString()).isEqualTo("Welcome to Levddit, ana"));
+    }
+
+    @Test
+    void aVerificationEventSendsTheCodeToTheCurrentEmailAddress() throws Exception {
+        String address = unique("verify");
+        when(users.findForEmail(8L)).thenReturn(Optional.of(new Recipient("ana", address)));
+
+        send(event(UUID.randomUUID(), "EMAIL_VERIFICATION", """
+                {"userId":8,"code":"012345"}"""));
+
+        awaitEmptyQueue();
+        assertThat(emailsTo(address)).singleElement().satisfies(email -> {
+            assertThat(email.get("subject").asString()).contains("verification code");
+            assertThat(email.get("body").asString()).contains("012345")
+                    .contains("email=" + URLEncoder.encode(address, StandardCharsets.UTF_8));
+        });
     }
 
     /** SQS may deliver a message twice: one email, one row. */

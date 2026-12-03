@@ -32,7 +32,7 @@ describe('route indexing', () => {
       await act(async () => { await router.navigate(path) })
       expect(directive(), path).toBeUndefined()
     }
-    for (const path of ['/signup', '/admin/users', '/profile', '/notifications', '/l/frontend/submit', '/missing']) {
+    for (const path of ['/signup', '/admin', '/admin/users', '/admin/communities', '/admin/posts', '/admin/unknown', '/profile', '/notifications', '/l/frontend/submit', '/missing']) {
       await act(async () => { await router.navigate(path) })
       expect(directive(), path).toBe('noindex, follow')
     }

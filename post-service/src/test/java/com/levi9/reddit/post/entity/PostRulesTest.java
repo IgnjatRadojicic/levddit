@@ -58,7 +58,7 @@ class PostRulesTest {
 
     @Test
     void removeBy_author_softRemoves() {
-        post.removeBy(AUTHOR, NOW);
+        assertThat(post.removeBy(AUTHOR, NOW)).isTrue();
 
         assertThat(post.isRemoved()).isTrue();
         assertThat(post.getRemovedAt()).isEqualTo(NOW);
@@ -85,8 +85,8 @@ class PostRulesTest {
     void removeBy_twice_succeedsAndKeepsTheFirstRemoval() {
         post.removeBy(AUTHOR, NOW);
 
-        post.removeBy(ADMIN, LATER);
-        post.removeBy(AUTHOR, LATER);
+        assertThat(post.removeBy(ADMIN, LATER)).isFalse();
+        assertThat(post.removeBy(AUTHOR, LATER)).isFalse();
 
         assertThat(post.isRemoved()).isTrue();
         assertThat(post.getRemovedBy()).isEqualTo(AUTHOR.id());

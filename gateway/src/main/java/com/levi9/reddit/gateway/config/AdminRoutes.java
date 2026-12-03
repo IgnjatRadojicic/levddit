@@ -13,14 +13,14 @@ import static org.springframework.cloud.gateway.server.mvc.filter.BeforeFilterFu
 import static org.springframework.cloud.gateway.server.mvc.handler.GatewayRouterFunctions.route;
 import static org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions.http;
 
-/** Admin requests relay precisely the access token checked before CSRF, without resolving it a second time. */
+/** Admin requests relay precisely the access token checked after CSRF, without resolving it a second time. */
 @Configuration(proxyBeanMethods = false)
 class AdminRoutes {
     @Bean
-    RouterFunction<ServerResponse> adminUserRoutes(@Value("${AUTH_SERVICE_URL:http://localhost:8081}") String auth) {
+    RouterFunction<ServerResponse> adminUserRoutes(@Value("${AUTH_SERVICE_URL:http://localhost:8081}") String auth, @Value("${app.admin-api-prefix}") String prefix) {
         return route("admin-users")
-                .route(request -> request.path().equals("/api/admin/users")
-                        || request.path().startsWith("/api/admin/users/"), http())
+                .route(request -> request.path().equals(prefix + "/users")
+                        || request.path().startsWith(prefix + "/users/"), http())
                 .before(uri(auth))
                 .before(removeRequestHeader("Authorization"))
                 .filter((request, next) -> {

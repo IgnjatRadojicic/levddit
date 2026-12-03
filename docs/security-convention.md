@@ -182,16 +182,33 @@ ResponseEntity<PostDTO> create(@Valid @RequestBody CreatePostDTO request,
 }
 ```
 
-**Admin routes live under `/api/admin/<resource>/...`** (team convention), e.g. `/api/admin/users/{username}/ban`,
-`/api/admin/communities/{name}`. The `<resource>` segment decides which service the gateway routes to, and each
+**Admin routes live under `<admin-api-prefix>/<resource>/...`** (demo prefix; rotate before actual use), e.g. `<admin-api-prefix>/users/{username}/ban`,
+`<admin-api-prefix>/communities/{name}`. The `<resource>` segment decides which service the gateway routes to, and each
 service protects the whole prefix with one rule, so a new admin endpoint is admin-only by its path alone:
 
 ```java
 .authorizeHttpRequests(auth -> auth
-        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+        .requestMatchers("<admin-api-prefix>/**").hasRole("ADMIN")
         ...
         .anyRequest().authenticated())
 ```
+
+The prefix lives in one file, `config/admin-api.properties`, and **only gateway and auth-service read it today**. Never
+hardcode it. Adding the first admin endpoint to another service (community-service, post-service, ...) takes all of:
+
+1. **Gateway route.** Add a route for `<prefix>/<resource>` in `gateway/.../config/AdminRoutes.java`, like
+   `admin-users`. Without it an admin gets the same `404` as everyone else: the mask opens, but nothing is routed.
+2. **Load the prefix.** In the service's `pom.xml`, add `../config` as a resource with `admin-api.properties` included,
+   and add `spring.config.import: classpath:admin-api.properties` to its `application.yml` (copy auth-service).
+3. **Use it.** `@RequestMapping("${app.admin-api-prefix}/<resource>")` on the controller, and
+   `@Value("${app.admin-api-prefix}") String prefix` with `.requestMatchers(prefix + "/**").hasRole("ADMIN")` in the
+   security config.
+4. **Build from the repository root**, since the Docker build now needs `config/`: switch the service's Dockerfile to
+   `COPY <service>/pom.xml`, `COPY <service>/src` and `COPY config/admin-api.properties /config/admin-api.properties`;
+   allow the service in the root `.dockerignore`; set `context: .` in `docker-compose.yml`; and add the service to
+   the root-context condition in `.github/workflows/images.yml`.
+5. **Frontend.** Call it only from `frontend/src/shared/api/admin.ts` with `${__ADMIN_API_PREFIX__}`; the public build
+   fails if that module reaches it.
 
 Other role gates that only depend on the role can be URL rules or `@PreAuthorize("hasRole('ADMIN')")`
 (needs `@EnableMethodSecurity`). Rules about **which** row ("author or ADMIN", "member of this community") belong

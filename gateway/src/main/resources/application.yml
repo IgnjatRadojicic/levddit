@@ -21,11 +21,14 @@ server:
         max-age: 30d
 
 spring:
+  config:
+    import: classpath:admin-api.properties
   application:
     name: gateway
   datasource:
     hikari:
       schema: gateway   # connections start in this schema, so Spring Session finds its tables
+      maximum-pool-size: 5   # five services share a db.t4g.micro (about 80 connections); a deploy runs old and new tasks side by side
   flyway:
     schemas: gateway
     default-schema: gateway

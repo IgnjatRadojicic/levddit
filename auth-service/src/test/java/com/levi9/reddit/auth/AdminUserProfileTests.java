@@ -26,12 +26,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 class AdminUserProfileTests {
+    private static final String ADMIN_PREFIX = adminPrefix();
+    private static String adminPrefix() {
+        try (var stream = AdminUserProfileTests.class.getResourceAsStream("/admin-api.properties")) {
+            var properties = new java.util.Properties();
+            properties.load(stream);
+            return properties.getProperty("app.admin-api-prefix");
+        } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+    }
+
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
     @Autowired JdbcTemplate jdbc;
     private User target;
     private User other;
-    private static final String URL = "/api/admin/users/reader";
+    private static final String URL = ADMIN_PREFIX + "/users/reader";
     private static final String BODY = "{\"firstName\":\" Updated \",\"lastName\":\" Name \",\"email\":\" updated@example.test \"}";
 
     @BeforeEach void seed() {

@@ -16,7 +16,9 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "app.rate-limit")
 public record RateLimitProperties(
         @NotNull @Valid Limit login,
-        @NotNull @Valid Limit register) {
+        @NotNull @Valid Limit register,
+        @NotNull @Valid Limit verifyEmail,
+        @NotNull @Valid Limit resendVerification) {
 
     /**
      * At most {@code requests} per {@code per}. Refilled gradually, not all at once: one request comes back every

@@ -1,0 +1,19 @@
+# This Dockerfile uses the repository root as its context. Only build inputs are sent to Docker.
+**
+!config/
+!config/admin-api.properties
+!auth-service/
+!auth-service/pom.xml
+!auth-service/src/
+!auth-service/src/**
+!gateway/
+!gateway/pom.xml
+!gateway/src/
+!gateway/src/**
+!frontend/
+!frontend/**
+frontend/node_modules/**
+frontend/dist/**
+frontend/dist-admin/**
+frontend/.env*
+frontend/*.local
