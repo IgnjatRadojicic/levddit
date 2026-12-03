@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useMutation } from '@tanstack/react-query'
 import { MessagesSquare } from 'lucide-react'
-import { login, register } from '@/shared/api/auth'
+import { login, register, resendVerification, verifyEmail } from '@/shared/api/auth'
 import { EMAIL_MAX_LENGTH, NAME_MAX_LENGTH, USERNAME_PATTERN, type RegisterRequest } from '@/shared/api/contracts/auth'
 import { isApiError } from '@/shared/api/errors'
 import { routes } from '@/shared/config/routes'
@@ -52,8 +52,8 @@ function fieldErrorsFrom(error: unknown): Errors {
 }
 
 /**
- * `/signup?email=`: create an account, then log straight in with the same email and password. If that login
- * fails, the account still exists: go to sign-in with "Your account is ready".
+ * `/signup?email=`: create an account, verify its email, then log in with the same email and password.
+ * `/signup?verify=1&email=` opens the verification form from the email-change confirmation message.
  */
 export function SignUpPage() {
   const [params] = useSearchParams()
@@ -61,25 +61,49 @@ export function SignUpPage() {
   const id = useId()
   const [form, setForm] = useState<Form>({ email: params.get('email') ?? '', username: '', firstName: '', lastName: '', password: '', confirmPassword: '' })
   const [errors, setErrors] = useState<Errors>({})
+  const [pendingEmail, setPendingEmail] = useState<string | null>(params.get('verify') === '1' ? params.get('email') : null)
+  const [code, setCode] = useState('')
+  const [verificationError, setVerificationError] = useState('')
 
   const signUp = useMutation({
-    mutationFn: async (request: RegisterRequest) => {
-      await register(request)
-      try {
-        return await login({ email: request.email, password: request.password })
-      } catch {
-        return null
-      }
-    },
-    onSuccess: (next, request) => {
-      if (next) window.location.assign(next.redirectUrl)
-      else navigate(`${routes.signIn}?${new URLSearchParams({ created: '', email: request.email })}`)
-    },
+    mutationFn: register,
+    onSuccess: (_, request) => setPendingEmail(request.email),
     onError: error => {
       const fromServer = fieldErrorsFrom(error)
       setErrors(fromServer)
       focusFirst(fromServer)
     },
+  })
+
+  const confirmCode = useMutation({
+    mutationFn: async (email: string) => {
+      const result = await verifyEmail({ email, code })
+      if (!result.verified) return false
+      try {
+        return await login({ email, password: form.password })
+      } catch {
+        return null
+      }
+    },
+    onSuccess: next => {
+      if (next === false) {
+        setVerificationError('That code is incorrect or has expired. Request a new one and try again.')
+      } else if (next) {
+        window.location.assign(next.redirectUrl)
+      } else if (pendingEmail) {
+        navigate(`${routes.signIn}?${new URLSearchParams({ created: '', email: pendingEmail })}`)
+      }
+    },
+    onError: () => setVerificationError('Could not verify the email right now. Please try again.'),
+  })
+
+  const resendCode = useMutation({
+    mutationFn: resendVerification,
+    onSuccess: () => {
+      confirmCode.reset()
+      setVerificationError('If the address needs verification, a new code has been sent.')
+    },
+    onError: () => setVerificationError('Could not send a new code right now. Please try again later.'),
   })
 
   function focusFirst(found: Errors) {
@@ -105,7 +129,42 @@ export function SignUpPage() {
 
   // a general message only when no field shows what went wrong
   const general = signUp.error && !Object.values(errors).some(Boolean) ? authErrorMessage(signUp.error, 'register') : null
-  const busy = signUp.isPending || signUp.isSuccess
+  const busy = signUp.isPending
+
+  if (pendingEmail) {
+    return (
+      <div className="grid gap-6">
+        <div className="grid gap-2 text-center">
+          <h1 className="text-h3">Check your email</h1>
+          <p className="text-body text-muted">Enter the 6-digit code sent to {pendingEmail}. It expires in 15 minutes.</p>
+        </div>
+        {verificationError && <Notice tone={confirmCode.data === false ? 'error' : 'info'}>{verificationError}</Notice>}
+        <form className="grid gap-5" onSubmit={event => { event.preventDefault(); setVerificationError(''); confirmCode.mutate(pendingEmail) }}>
+          <TextField
+            id={`${id}-code`}
+            label="Verification code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+          />
+          <Button type="submit" className="w-full" disabled={confirmCode.isPending || code.length !== 6}>
+            {confirmCode.isPending ? 'Verifying…' : 'Verify email'}
+          </Button>
+        </form>
+        <Button
+          type="button"
+          variant="secondary"
+          className="w-full"
+          disabled={resendCode.isPending}
+          onClick={() => { setVerificationError(''); resendCode.mutate(pendingEmail) }}
+        >
+          {resendCode.isPending ? 'Sending…' : 'Send a new code'}
+        </Button>
+      </div>
+    )
+  }
 
   return (
     <div className="grid gap-6">
@@ -195,6 +254,11 @@ export function SignUpPage() {
         <Button type="submit" className="w-full" disabled={busy}>{busy ? 'Creating your account…' : 'Create account'}</Button>
       </form>
 
+      {params.get('verify') === '1' && (
+        <p className="text-center text-small text-muted">
+          Need a new code? After entering your email, use the resend option on the verification screen.
+        </p>
+      )}
       <p className="text-center text-small text-muted">
         Already have an account? <AppLink className={LINK} href={routes.login}>Log in</AppLink>
       </p>

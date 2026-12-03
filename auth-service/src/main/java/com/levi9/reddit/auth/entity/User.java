@@ -58,6 +58,21 @@ public class User {
     @Column(name = "is_deleted", nullable = false)
     private boolean deleted;
 
+    @Column(name = "is_verified", nullable = false)
+    private boolean verified = true;
+
+    @Column(name = "verification_code_hash", length = 60)
+    private String verificationCodeHash;
+
+    @Column(name = "verification_expires_at")
+    private Instant verificationExpiresAt;
+
+    @Column(name = "verification_attempts", nullable = false)
+    private int verificationAttempts;
+
+    @Column(name = "verification_welcome", nullable = false)
+    private boolean verificationWelcome;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -84,8 +99,48 @@ public class User {
             this.lastName = lastName;
         }
         if (email != null) {
+            if (!email.equals(this.email)) {
+                markEmailUnverified();
+            }
             this.email = email;
         }
+    }
+
+    public void markEmailUnverified() {
+        this.verified = false;
+        this.verificationWelcome = false;
+        clearVerificationCode();
+    }
+
+    public void issueVerificationCode(String codeHash, Instant expiresAt, boolean welcomeAfterVerification) {
+        this.verified = false;
+        this.verificationCodeHash = Objects.requireNonNull(codeHash, "codeHash");
+        this.verificationExpiresAt = Objects.requireNonNull(expiresAt, "expiresAt");
+        this.verificationAttempts = 0;
+        this.verificationWelcome = welcomeAfterVerification;
+    }
+
+    public void recordFailedVerification() {
+        this.verificationAttempts++;
+        if (this.verificationAttempts >= 5) {
+            clearVerificationCode();
+        }
+    }
+
+    public void verifyEmail() {
+        this.verified = true;
+        clearVerificationCode();
+        this.verificationWelcome = false;
+    }
+
+    public void expireVerificationCode() {
+        clearVerificationCode();
+    }
+
+    private void clearVerificationCode() {
+        this.verificationCodeHash = null;
+        this.verificationExpiresAt = null;
+        this.verificationAttempts = 0;
     }
 
     public void changePasswordHash(String passwordHash, Instant changedAt) {

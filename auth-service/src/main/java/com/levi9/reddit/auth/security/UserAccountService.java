@@ -32,6 +32,7 @@ public class UserAccountService implements UserDetailsService {
                 .password(user.getPasswordHash())
                 .roles(user.getRole().name())
                 .accountLocked(user.isBanned())
+                .disabled(!user.isVerified())
                 .build();
     }
 }

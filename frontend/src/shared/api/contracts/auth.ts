@@ -45,8 +45,9 @@ export const NAME_MAX_LENGTH = 50
 export const EMAIL_MAX_LENGTH = 254
 
 /**
- * `POST /api/auth/register` (JSON): `RegisterDTO.java`. Answers 201 with a `UserProfileResponse`, no tokens:
- * log in afterwards. 409 `USERNAME_TAKEN`; 409 `REGISTRATION_FAILED` never says whether the email is taken.
+ * `POST /api/auth/register` (JSON): `RegisterDTO.java`. Answers 201 with a `UserProfileResponse`, no tokens;
+ * the user must verify the email before login. 409 `USERNAME_TAKEN`; 409 `REGISTRATION_FAILED` never says
+ * whether the email is taken.
  */
 export interface RegisterRequest {
   username: string
@@ -54,4 +55,13 @@ export interface RegisterRequest {
   password: string
   firstName: string
   lastName: string
+}
+
+export interface VerifyEmailRequest {
+  email: string
+  code: string
+}
+
+export interface VerifyEmailResponse {
+  verified: boolean
 }

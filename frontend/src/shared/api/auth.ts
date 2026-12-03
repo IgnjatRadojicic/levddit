@@ -1,4 +1,4 @@
-import type { CsrfResponse, LoginRequest, MeResponse, RedirectResponse, RegisterRequest } from './contracts/auth'
+import type { CsrfResponse, LoginRequest, MeResponse, RedirectResponse, RegisterRequest, VerifyEmailRequest, VerifyEmailResponse } from './contracts/auth'
 import type { UserProfileResponse } from './contracts/users'
 import { isApiError } from './errors'
 import { http } from './http'
@@ -61,6 +61,30 @@ export function register(request: RegisterRequest): Promise<UserProfileResponse>
     http<UserProfileResponse>('/api/auth/register', {
       method: 'POST',
       body: request,
+      headers: { [csrf.headerName]: csrf.token },
+      xsrf: false,
+    }),
+  )
+}
+
+/** Attempts email verification; an unknown email, invalid or expired code all answer `{ verified: false }`. */
+export function verifyEmail(request: VerifyEmailRequest): Promise<VerifyEmailResponse> {
+  return withAuthCsrf(csrf =>
+    http<VerifyEmailResponse>('/api/auth/verify-email', {
+      method: 'POST',
+      body: request,
+      headers: { [csrf.headerName]: csrf.token },
+      xsrf: false,
+    }),
+  )
+}
+
+/** Requests another code. The backend always answers accepted to avoid disclosing whether an email is registered. */
+export function resendVerification(email: string): Promise<void> {
+  return withAuthCsrf(csrf =>
+    http<void>('/api/auth/resend-verification', {
+      method: 'POST',
+      body: { email },
       headers: { [csrf.headerName]: csrf.token },
       xsrf: false,
     }),

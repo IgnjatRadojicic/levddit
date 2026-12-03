@@ -5,19 +5,14 @@ import com.levi9.reddit.auth.entity.User;
 import com.levi9.reddit.auth.entity.UserRole;
 import com.levi9.reddit.auth.exception.ConflictException;
 import com.levi9.reddit.auth.exception.ErrorType;
-import com.levi9.reddit.auth.notification.NotificationEvent;
-import com.levi9.reddit.auth.notification.NotificationEventType;
-import com.levi9.reddit.auth.notification.UserRegisteredPayload;
 import com.levi9.reddit.auth.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
 
 /**
  * Registration. Rules: workspace DECISIONS.md (2026-11-18). Errors never reveal whether an email is registered;
@@ -32,27 +27,37 @@ public class AuthService {
 
     private final UserRepository users;
     private final PasswordEncoder passwords;
-    private final ApplicationEventPublisher events;
-    private final Clock clock;
+    private final EmailVerificationService verification;
 
     /**
-     * Creates a USER account. It does not log the user in: the frontend logs in right after, which starts
-     * the OAuth flow. The username is checked first, so when both are taken the answer is the harmless
-     * {@code USERNAME_TAKEN}. The cheap checks run before BCrypt, so a rejected request costs no hashing.
-     * Only public sign-up is reported to notification-service (the welcome email), once it commits.
+     * Creates an unverified USER account. The username is checked first, so when both are taken the answer is
+     * the harmless {@code USERNAME_TAKEN}. The cheap checks run before BCrypt, so a rejected request costs no hashing.
      */
     @Transactional
     public User register(RegisterDTO request) {
         User user = create(request, UserRole.USER);
-        events.publishEvent(NotificationEvent.of(NotificationEventType.USER_REGISTERED,
-                new UserRegisteredPayload(user.getId(), user.getUsername()), clock));
+        user.markEmailUnverified();
+        verification.issue(user, true);
         return user;
     }
 
-    /** Called only by the admin controller and the bootstrap admin account. Public registration always uses USER. */
+    /**
+     * Trusted admin and bootstrap creation starts verified: public registration is the flow that must prove email
+     * ownership. Public registration always creates a USER.
+     */
     @Transactional
     public User createByAdmin(RegisterDTO request, UserRole role) {
         return create(request, java.util.Objects.requireNonNull(role, "role"));
+    }
+
+    @Transactional
+    public boolean verifyEmail(String email, String code) {
+        return verification.verify(email, code);
+    }
+
+    @Transactional
+    public void resendVerification(String email) {
+        verification.resend(email);
     }
 
     private User create(RegisterDTO request, UserRole role) {

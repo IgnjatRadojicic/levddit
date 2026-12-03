@@ -56,6 +56,10 @@ final class NotificationQueue {
         return json.readTree(await(about(type, username), type + " for " + username).body());
     }
 
+    JsonNode awaitEvent(String type, long userId) {
+        return json.readTree(await(about(type, userId), type + " for user " + userId).body());
+    }
+
     /** Fails if a message for this event arrives within the given time. */
     void assertNoEvent(UUID eventId, Duration wait) {
         assertNone(byEventId(eventId), wait, "Event " + eventId);
@@ -64,6 +68,10 @@ final class NotificationQueue {
     /** Fails if a message of this type about this user arrives within the given time. */
     void assertNoEvent(String type, String username, Duration wait) {
         assertNone(about(type, username), wait, type + " for " + username);
+    }
+
+    void assertNoEvent(String type, long userId, Duration wait) {
+        assertNone(about(type, userId), wait, type + " for user " + userId);
     }
 
     private Message await(Predicate<String> matches, String what) {
@@ -108,6 +116,14 @@ final class NotificationQueue {
             JsonNode message = json.readTree(body);
             return type.equals(message.path("type").asString())
                     && username.equals(message.path("payload").path("username").asString());
+        };
+    }
+
+    private Predicate<String> about(String type, long userId) {
+        return body -> {
+            JsonNode message = json.readTree(body);
+            return type.equals(message.path("type").asString())
+                    && userId == message.path("payload").path("userId").asLong();
         };
     }
 }

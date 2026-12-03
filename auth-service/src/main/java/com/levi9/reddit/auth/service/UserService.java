@@ -31,6 +31,7 @@ public class UserService {
     private final UserRepository users;
     private final AuthorizationRevoker authorizations;
     private final PasswordEncoder passwords;
+    private final EmailVerificationService verification;
 
     @Transactional(readOnly = true)
     public UserProfileDTO getProfile(Long userId) {
@@ -57,7 +58,12 @@ public class UserService {
             verifyPassword(user, request.getCurrentPassword());
         }
 
+        boolean emailChanged = email != null && !email.equals(user.getEmail());
         user.updateProfile(request.getFirstName(), request.getLastName(), email);
+        if (emailChanged) {
+            verification.issue(user, false);
+            authorizations.revokeAllOf(userId);
+        }
         try {
             users.flush();
         } catch (DataIntegrityViolationException ex) {
@@ -78,7 +84,12 @@ public class UserService {
         User user = requireExistingUser(users.findUserById(found.getId()));
         users.findByEmailIgnoringCase(request.email()).filter(other -> !other.getId().equals(user.getId()))
                 .ifPresent(other -> { throw new ConflictException(ErrorType.EMAIL_TAKEN, "Email is already taken"); });
+        boolean emailChanged = !request.email().equals(user.getEmail());
         user.updateProfile(request.firstName(), request.lastName(), request.email());
+        if (emailChanged) {
+            verification.issue(user, false);
+            authorizations.revokeAllOf(user.getId());
+        }
         try {
             users.flush();
         } catch (DataIntegrityViolationException ex) {

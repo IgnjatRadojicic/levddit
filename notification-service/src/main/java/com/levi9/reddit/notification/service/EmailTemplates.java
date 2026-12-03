@@ -3,15 +3,17 @@ package com.levi9.reddit.notification.service;
 import com.levi9.reddit.notification.client.Email;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import java.nio.charset.StandardCharsets;
+import java.net.URLEncoder;
 import org.springframework.web.util.HtmlUtils;
 
 /**
- * The ban and welcome emails: subject, HTML body and a plain-text body. The HTML matches the welcome page: white card,
- * the Levi9 mark beside "Levddit", ink text, a brand-blue pill button and the brand-blue footer band with the Levi9
- * logo. Built with tables and inline styles because email clients ignore most modern CSS; images are hosted PNGs
- * because Gmail shows neither SVG nor images embedded in the HTML. Every value that comes from a person (the username,
- * the ban reason) is HTML-escaped, so it can never add markup or links to an email sent from our address. The subject
- * and the text body are not HTML, so they use the values as written.
+ * The verification, welcome and ban emails: subject, HTML body and a plain-text body. The HTML matches the welcome
+ * page: white card, the Levi9 mark beside "Levddit", ink text, a brand-blue pill button and the brand-blue footer band
+ * with the Levi9 logo. Built with tables and inline styles because email clients ignore most modern CSS; images are
+ * hosted PNGs because Gmail shows neither SVG nor images embedded in the HTML. Every value that comes from a person (the
+ * username, the ban reason) is HTML-escaped, so it can never add markup or links to an email sent from our address. The
+ * subject and the text body are not HTML, so they use the values as written.
  */
 @Component
 public class EmailTemplates {
@@ -48,6 +50,31 @@ public class EmailTemplates {
 
                 Open Levddit: %s
                 """.formatted(username, publicUrl));
+    }
+
+    public Email verification(String email, String code) {
+        String verificationUrl = publicUrl + "/signup?verify=1&email="
+                + URLEncoder.encode(email, StandardCharsets.UTF_8);
+        return new Email(
+                "Your Levddit verification code",
+                layout("Verify your email address", "Levddit &middot; email verification",
+                        "Verify your email address", """
+                        <p style="margin:0 0 16px">Enter this code to verify your email address:</p>
+                        <p style="margin:0 0 20px;padding:14px 16px;background:%s;border:1px solid %s;border-radius:12px;
+                           font-size:30px;font-weight:700;letter-spacing:8px;line-height:1.2;color:%s">%s</p>
+                        <p style="margin:0">The code expires in 15 minutes. If you did not request it, you can ignore
+                        this email.</p>
+                        <p style="margin:20px 0 0"><a href="%s" style="color:%s;font-weight:600">Open the verification
+                        page &rsaquo;</a></p>
+                        """.formatted(SURFACE, LINE, INK, code, HtmlUtils.htmlEscape(verificationUrl), ACCENT), null),
+                """
+                Your Levddit verification code is %s.
+
+                Enter this code to verify your email address. It expires in 15 minutes.
+                If you did not request it, you can ignore this email.
+
+                Open the verification page: %s
+                """.formatted(code, verificationUrl));
     }
 
     /** No button: a banned user can't sign in, so a link to the site would only lead to a failed login. */

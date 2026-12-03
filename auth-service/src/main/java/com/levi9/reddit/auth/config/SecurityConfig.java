@@ -30,6 +30,10 @@ public class SecurityConfig {
     private static final String SIGN_IN_PAGE = "/signin";
     private static final RequestMatcher REGISTER =
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/register");
+    private static final RequestMatcher VERIFY_EMAIL =
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/verify-email");
+    private static final RequestMatcher RESEND_VERIFICATION =
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/resend-verification");
 
     @Bean
     @Order(3)
@@ -40,7 +44,8 @@ public class SecurityConfig {
         http
                 // Only the two cookie-based POSTs need it: the token comes from GET /api/auth/csrf and is kept in the
                 // session. Requests with a bearer token carry no cookie a forged request could ride on.
-                .csrf(csrf -> csrf.requireCsrfProtectionMatcher(new OrRequestMatcher(login, REGISTER)))
+                .csrf(csrf -> csrf.requireCsrfProtectionMatcher(
+                        new OrRequestMatcher(login, REGISTER, VERIFY_EMAIL, RESEND_VERIFICATION)))
                 .formLogin(form -> form
                         .loginPage(SIGN_IN_PAGE)
                         .loginProcessingUrl(loginUrl)
@@ -60,6 +65,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         // Signing up cannot require being signed in.
                         .requestMatchers(REGISTER).permitAll()
+                        .requestMatchers(VERIFY_EMAIL, RESEND_VERIFICATION).permitAll()
                         // Service-to-service reads (notification-service) rely on network isolation: auth-service is
                         // only reachable through the gateway, which has no /internal/** route. No user token is needed
                         // or checked here. Reads only: anything else under /internal stays locked.

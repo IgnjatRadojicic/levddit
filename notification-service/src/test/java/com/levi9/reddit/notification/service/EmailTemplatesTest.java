@@ -31,6 +31,17 @@ class EmailTemplatesTest {
     }
 
     @Test
+    void verificationEmailIncludesTheCodeAndEncodedVerificationLink() {
+        Email email = templates.verification("ana+test@example.test", "012345");
+
+        assertThat(email.subject()).contains("verification code");
+        assertThat(email.html()).contains("012345")
+                .contains("href=\"https://levddit.example/signup?verify=1&amp;email=ana%2Btest%40example.test\"");
+        assertThat(email.text()).contains("012345")
+                .contains("https://levddit.example/signup?verify=1&email=ana%2Btest%40example.test");
+    }
+
+    @Test
     void aReasonWithMarkupIsShownAsTextNotAsALink() {
         Email email = templates.ban("marko", "<a href=\"http://evil.example\">click</a> & more");
 

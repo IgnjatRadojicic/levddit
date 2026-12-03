@@ -1,7 +1,10 @@
 package com.levi9.reddit.auth.controller;
 
 import com.levi9.reddit.auth.dto.RegisterDTO;
+import com.levi9.reddit.auth.dto.ResendVerificationDTO;
 import com.levi9.reddit.auth.dto.UserProfileDTO;
+import com.levi9.reddit.auth.dto.VerificationResultDTO;
+import com.levi9.reddit.auth.dto.VerifyEmailDTO;
 import com.levi9.reddit.auth.entity.User;
 import com.levi9.reddit.auth.service.AuthService;
 import jakarta.validation.Valid;
@@ -31,5 +34,17 @@ public class AuthController {
                 .buildAndExpand(user.getUsername()).encode().toUri();
         return ResponseEntity.created(profile).body(new UserProfileDTO(user.getId(), user.getUsername(),
                 user.getEmail(), user.getFirstName(), user.getLastName()));
+    }
+
+    @PostMapping("/verify-email")
+    public VerificationResultDTO verifyEmail(@Valid @RequestBody VerifyEmailDTO request) {
+        return new VerificationResultDTO(auth.verifyEmail(request.email(), request.code()));
+    }
+
+    /** Always answers accepted so callers cannot use this endpoint to discover registered email addresses. */
+    @PostMapping("/resend-verification")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.ACCEPTED)
+    public void resendVerification(@Valid @RequestBody ResendVerificationDTO request) {
+        auth.resendVerification(request.email());
     }
 }
