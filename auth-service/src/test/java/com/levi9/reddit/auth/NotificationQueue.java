@@ -60,6 +60,16 @@ final class NotificationQueue {
         return json.readTree(await(about(type, userId), type + " for user " + userId).body());
     }
 
+    /** The code sent to this pending sign-up; fails if it doesn't arrive within 10 seconds. */
+    JsonNode awaitRegistrationCode(long registrationId) {
+        Predicate<String> matches = body -> {
+            JsonNode message = json.readTree(body);
+            return "REGISTRATION_VERIFICATION".equals(message.path("type").asString())
+                    && registrationId == message.path("payload").path("registrationId").asLong();
+        };
+        return json.readTree(await(matches, "Code for registration " + registrationId).body());
+    }
+
     /** Fails if a message for this event arrives within the given time. */
     void assertNoEvent(UUID eventId, Duration wait) {
         assertNone(byEventId(eventId), wait, "Event " + eventId);

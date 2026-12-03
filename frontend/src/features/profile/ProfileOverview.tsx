@@ -1,4 +1,5 @@
 import { PostCard, PostCardSkeleton } from '@/features/posts/PostCard'
+import { UserAvatar } from '@/features/users/UserAvatar'
 import type { ProfileOverviewResponse } from '@/shared/api/contracts/profile'
 import { EditProfileName } from './EditProfileName'
 import { useMyPosts } from './useMyPosts'
@@ -11,7 +12,8 @@ export function ProfileOverview({ profile }: { profile: ProfileOverviewResponse 
 
   return (
     <section aria-labelledby="profile-title" className="grid gap-card-gap">
-      <header className="rounded-lg border border-line bg-bg p-card-pad">
+      <header className="flex items-center gap-4 rounded-lg border border-line bg-bg p-card-pad">
+        <UserAvatar username={profile.username} className="size-14 text-lead" />
         <EditProfileName username={profile.username} firstName={profile.firstName} lastName={profile.lastName} />
       </header>
 

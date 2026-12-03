@@ -18,7 +18,9 @@ public record RateLimitProperties(
         @NotNull @Valid Limit login,
         @NotNull @Valid Limit register,
         @NotNull @Valid Limit verifyEmail,
-        @NotNull @Valid Limit resendVerification) {
+        @NotNull @Valid Limit resendVerification,
+        /** Per address, not per IP: sign-up code emails to one inbox, from register and resend together. */
+        @NotNull @Valid Limit codeEmailsPerAddress) {
 
     /**
      * At most {@code requests} per {@code per}. Refilled gradually, not all at once: one request comes back every

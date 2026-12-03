@@ -53,6 +53,10 @@ app:
     access-token-ttl: 15m
     refresh-token-ttl: 7d
     generate-key: false   # production default; key comes from APP_JWT_PRIVATE_KEY + APP_JWT_KEY_ID
+  registration:
+    cleanup:
+      enabled: true
+      cron: "0 0 * * * *" # Hourly; a sign-up lives 24 hours, so a few extra minutes never matter.
   oauth:
     authorization-cleanup:
       enabled: true
@@ -81,4 +85,9 @@ app:
       per: 1h
     resend-verification:
       requests: 3
+      per: 1h
+    # Per address, not per IP: how many sign-up code emails one inbox can get, so nobody can flood it by signing up
+    # with someone else's address again and again (2026-12-03).
+    code-emails-per-address:
+      requests: 5
       per: 1h

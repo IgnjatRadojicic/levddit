@@ -105,8 +105,8 @@ describe('login', () => {
 describe('register', () => {
   it('posts JSON with auth-service\'s token', async () => {
     const request = { username: 'ana_k', email: 'ana@levi9.com', password: 'correct horse battery', firstName: 'Ana', lastName: 'K' }
-    backend(json(201, { id: 7, username: 'ana_k', email: 'ana@levi9.com', firstName: 'Ana', lastName: 'K' }))
-    expect((await register(request)).id).toBe(7)
+    backend(new Response(null, { status: 202 }))
+    await expect(register(request)).resolves.toBeUndefined()
 
     const [url, init] = sent()[0] ?? []
     expect(url).toBe('/api/auth/register')
@@ -121,7 +121,9 @@ describe('register', () => {
       const [url, init] = sent()[0] ?? []
       expect(url).toBe('/api/auth/verify-email')
       expect(JSON.parse(String(init?.body))).toEqual({ email: 'ana@example.test', code: '012345' })
-      expect(new Headers(init?.headers).get('X-CSRF-TOKEN')).toBe('token-1')
+      const headers = new Headers(init?.headers)
+      expect(headers.get('X-CSRF-TOKEN')).toBe('token-1')
+      expect(headers.get('X-XSRF-TOKEN')).toBeNull() // the gateway leaves these to auth-service's own check
     })
 
     it('resends without revealing whether the address is registered', async () => {
@@ -130,7 +132,9 @@ describe('register', () => {
       const [url, init] = sent()[0] ?? []
       expect(url).toBe('/api/auth/resend-verification')
       expect(JSON.parse(String(init?.body))).toEqual({ email: 'ana@example.test' })
-      expect(new Headers(init?.headers).get('X-CSRF-TOKEN')).toBe('token-1')
+      const headers = new Headers(init?.headers)
+      expect(headers.get('X-CSRF-TOKEN')).toBe('token-1')
+      expect(headers.get('X-XSRF-TOKEN')).toBeNull() // the gateway leaves these to auth-service's own check
     })
   })
 })

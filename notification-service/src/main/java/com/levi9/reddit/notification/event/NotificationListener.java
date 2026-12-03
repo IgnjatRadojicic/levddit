@@ -25,7 +25,7 @@ class NotificationListener {
     @SqsListener("${app.notifications.queue-name}")
     void receive(String body) {
         NotificationMessage message = json.readValue(body, NotificationMessage.class);
-        // Six fixed types: a plain switch keeps the whole name -> payload -> method mapping in one place. A new type
+        // Eight fixed types: a plain switch keeps the whole name -> payload -> method mapping in one place. A new type
         // needs a case here and a method on a service; until then it falls into default and goes to the DLQ.
         switch (message.type()) {
             case "COMMENT_CREATED" -> notifications.commentCreated(message, payload(message, CommentCreatedPayload.class));
@@ -35,6 +35,8 @@ class NotificationListener {
             case "USER_BANNED" -> emails.userBanned(message, payload(message, UserBannedPayload.class));
             case "USER_REGISTERED" -> emails.userRegistered(message, payload(message, UserRegisteredPayload.class));
             case "EMAIL_VERIFICATION" -> emails.emailVerification(message, payload(message, EmailVerificationPayload.class));
+            case "REGISTRATION_VERIFICATION" ->
+                    emails.registrationVerification(message, payload(message, RegistrationVerificationPayload.class));
             default -> throw new UnhandledNotificationException(message.eventId(), message.type());
         }
     }

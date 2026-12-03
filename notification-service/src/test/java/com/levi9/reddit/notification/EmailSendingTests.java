@@ -103,6 +103,24 @@ class EmailSendingTests {
         });
     }
 
+    /** No account exists yet: the address is the pending sign-up's, and the row is stored without a recipient. */
+    @Test
+    void aSignUpCodeGoesToThePendingRegistrationsAddressAndIsRecordedOnce() throws Exception {
+        String address = unique("signup");
+        when(users.findRegistration(9L)).thenReturn(Optional.of(new Recipient("ana", address)));
+        UUID eventId = UUID.randomUUID();
+
+        send(event(eventId, "REGISTRATION_VERIFICATION", """
+                {"registrationId":9,"code":"654321"}"""));
+
+        awaitEmptyQueue();
+        assertThat(emailsTo(address)).singleElement()
+                .satisfies(email -> assertThat(email.get("body").asString()).contains("654321"));
+        assertThat(rowsFor(eventId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT recipient_id FROM emails WHERE event_id = ?", Long.class, eventId))
+                .isNull();
+    }
+
     /** SQS may deliver a message twice: one email, one row. */
     @Test
     void theSameEventDeliveredTwiceIsEmailedOnce() throws Exception {

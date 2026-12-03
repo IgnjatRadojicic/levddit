@@ -57,7 +57,7 @@ class UserServiceTest {
 
         assertThat(user.getEmail()).isEqualTo("new-reader@example.test");
         assertThat(user.isVerified()).isFalse();
-        verify(verification).issue(user, false);
+        verify(verification).issue(user);
         verify(authorizations).revokeAllOf(1L);
     }
 

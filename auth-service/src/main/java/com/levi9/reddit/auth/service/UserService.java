@@ -61,7 +61,7 @@ public class UserService {
         boolean emailChanged = email != null && !email.equals(user.getEmail());
         user.updateProfile(request.getFirstName(), request.getLastName(), email);
         if (emailChanged) {
-            verification.issue(user, false);
+            verification.issue(user);
             authorizations.revokeAllOf(userId);
         }
         try {
@@ -87,7 +87,7 @@ public class UserService {
         boolean emailChanged = !request.email().equals(user.getEmail());
         user.updateProfile(request.firstName(), request.lastName(), request.email());
         if (emailChanged) {
-            verification.issue(user, false);
+            verification.issue(user);
             authorizations.revokeAllOf(user.getId());
         }
         try {

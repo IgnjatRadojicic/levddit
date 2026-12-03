@@ -641,9 +641,11 @@ class GatewayBffTests {
     }
 
     @Test
-    void loginAndRegisterAreLeftToAuthServicesOwnCsrfCheck() throws Exception {
+    void browserAuthWritesAreLeftToAuthServicesOwnCsrfCheck() throws Exception {
         mvc.perform(post("/api/auth/login")).andExpect(status().isOk());
         mvc.perform(post("/api/auth/register")).andExpect(status().isOk());
+        mvc.perform(post("/api/auth/verify-email")).andExpect(status().isOk());
+        mvc.perform(post("/api/auth/resend-verification")).andExpect(status().isOk());
     }
 
     // --- Logging out ---

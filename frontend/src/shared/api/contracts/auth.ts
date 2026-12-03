@@ -22,8 +22,8 @@ export interface RedirectResponse {
 }
 
 /**
- * `GET /api/auth/csrf`: auth-service's own CSRF token, for login and register only (every other write uses
- * the gateway's XSRF-TOKEN cookie). Send it back as the header named here.
+ * `GET /api/auth/csrf`: auth-service's own CSRF token, for login, register, verify-email and resend-verification
+ * only (every other write uses the gateway's XSRF-TOKEN cookie). Send it back as the header named here.
  */
 export interface CsrfResponse {
   headerName: string
@@ -45,9 +45,11 @@ export const NAME_MAX_LENGTH = 50
 export const EMAIL_MAX_LENGTH = 254
 
 /**
- * `POST /api/auth/register` (JSON): `RegisterDTO.java`. Answers 201 with a `UserProfileResponse`, no tokens;
- * the user must verify the email before login. 409 `USERNAME_TAKEN`; 409 `REGISTRATION_FAILED` never says
- * whether the email is taken.
+ * `POST /api/auth/register` (JSON): `RegisterDTO.java`. Answers 202 with no body and no tokens: the sign-up waits
+ * for its emailed code, and the account is created by `POST /api/auth/verify-email` from the same browser (the code
+ * only confirms the form that browser submitted). 409 `USERNAME_TAKEN` (also while another sign-up holds the name);
+ * 409 `REGISTRATION_FAILED` never says whether the email is taken; 429 `RATE_LIMITED` when the address already got
+ * its code emails for the hour.
  */
 export interface RegisterRequest {
   username: string
