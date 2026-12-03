@@ -75,6 +75,8 @@ const ranked = [post(1, 'Top by score', 12), post(2, 'Second best', 9), post(3, 
 describe('HomePage', () => {
   it('shows the latest posts by default', () => {
     const html = render('/', { recent: page([post(4, 'Latest one', 0)]) })
+    expect(html).toContain('<h1 id="home-title" class="text-h2">Home</h1>')
+    expect(html).toContain('Explore the latest posts, top discussions, and posts from your communities.')
     expect(html).toMatch(/aria-pressed="true"[^>]*>Recent</)
     expect(html).toMatch(/aria-pressed="false"[^>]*>Top 10</)
     expect(html).toContain('Latest posts')
