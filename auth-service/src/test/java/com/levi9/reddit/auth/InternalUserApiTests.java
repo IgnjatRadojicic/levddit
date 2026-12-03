@@ -40,7 +40,7 @@ class InternalUserApiTests {
 
     @BeforeEach
     void oneUser() {
-        jdbc.execute("TRUNCATE oauth2_authorization, users RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE oauth2_authorization, pending_registrations, users RESTART IDENTITY CASCADE");
         marko = users.save(new User("marko", "marko@example.test", "hash", "Marko", "Markovic"));
     }
 
@@ -80,5 +80,33 @@ class InternalUserApiTests {
     @Test
     void onlyReadsAreOpen() throws Exception {
         mvc.perform(post("/internal/users/{id}", marko.getId())).andExpect(status().isUnauthorized());
+    }
+
+    // --- The same lookup for a sign-up that has no account yet ---
+
+    @Test
+    void aPendingSignUpIsFoundByItsIdWithOnlyWhatTheCodeEmailNeeds() throws Exception {
+        Long id = jdbc.queryForObject("""
+                INSERT INTO pending_registrations (username, email, password_hash, first_name, last_name, expires_at)
+                VALUES ('ana', 'ana@example.test', 'hash', 'Ana', 'Anic', now() + interval '1 day') RETURNING id
+                """, Long.class);
+
+        mvc.perform(get("/internal/pending-registrations/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.username").value("ana"))
+                .andExpect(jsonPath("$.email").value("ana@example.test"))
+                .andExpect(jsonPath("$.length()").value(3));
+    }
+
+    @Test
+    void anUnknownOrExpiredSignUpIsNotFound() throws Exception {
+        Long expired = jdbc.queryForObject("""
+                INSERT INTO pending_registrations (username, email, password_hash, first_name, last_name, expires_at)
+                VALUES ('old', 'old@example.test', 'hash', 'Old', 'One', now() - interval '1 minute') RETURNING id
+                """, Long.class);
+
+        mvc.perform(get("/internal/pending-registrations/{id}", expired)).andExpect(status().isNotFound());
+        mvc.perform(get("/internal/pending-registrations/{id}", 999_999)).andExpect(status().isNotFound());
     }
 }

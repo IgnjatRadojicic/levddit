@@ -1,5 +1,4 @@
 import type { CsrfResponse, LoginRequest, MeResponse, RedirectResponse, RegisterRequest, VerifyEmailRequest, VerifyEmailResponse } from './contracts/auth'
-import type { UserProfileResponse } from './contracts/users'
 import { isApiError } from './errors'
 import { http } from './http'
 
@@ -21,14 +20,14 @@ export function logout(): Promise<RedirectResponse> {
   return http<RedirectResponse>('/logout', { method: 'POST' })
 }
 
-/** `GET /api/auth/csrf`: auth-service's token for login and register (it also starts its session). */
+/** `GET /api/auth/csrf`: auth-service's token for login, register and email verification (it also starts its session). */
 export function getCsrf(): Promise<CsrfResponse> {
   return http<CsrfResponse>('/api/auth/csrf')
 }
 
 /**
- * Runs a login or register with a fresh auth-service token. A plain 403 means the token was missing or stale
- * (its session expired): get a new one and try once more. A banned account's 403 is a real answer.
+ * Runs a login, register or verification write with a fresh auth-service token. A plain 403 means the token was
+ * missing or stale (its session expired): get a new one and try once more. A banned account's 403 is a real answer.
  */
 async function withAuthCsrf<T>(send: (csrf: CsrfResponse) => Promise<T>): Promise<T> {
   try {
@@ -55,10 +54,14 @@ export function login({ email, password }: LoginRequest): Promise<RedirectRespon
   )
 }
 
-/** `POST /api/auth/register`: creates the account (201), without logging in. Errors: see `RegisterRequest`. */
-export function register(request: RegisterRequest): Promise<UserProfileResponse> {
+/**
+ * `POST /api/auth/register`: keeps the sign-up and emails a code (202, no body). The account exists only once
+ * `verifyEmail` succeeds in this same browser (auth-service's session remembers the sign-up). Errors: see
+ * `RegisterRequest`.
+ */
+export function register(request: RegisterRequest): Promise<void> {
   return withAuthCsrf(csrf =>
-    http<UserProfileResponse>('/api/auth/register', {
+    http<void>('/api/auth/register', {
       method: 'POST',
       body: request,
       headers: { [csrf.headerName]: csrf.token },

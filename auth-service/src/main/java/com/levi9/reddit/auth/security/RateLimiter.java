@@ -14,7 +14,7 @@ import java.util.Optional;
 
 /**
  * One budget per client IP, refilled gradually. Used for login (a servlet filter, {@link LoginRateLimitFilter}) and
- * register (an MVC interceptor, {@link RateLimitInterceptor}).
+ * register (an MVC interceptor, {@link RateLimitInterceptor}). Sign-up code emails use one keyed by address instead.
  * <p>
  * The client is {@code request.getRemoteAddr()}. Behind the gateway that would be the gateway itself, so
  * {@code server.forward-headers-strategy: native} makes Tomcat set it from {@code X-Forwarded-For} instead: it reads
@@ -45,7 +45,7 @@ public class RateLimiter {
     }
 
     /** Spends one attempt for this client. Empty when allowed; otherwise how long until the next one would be. */
-    Optional<Duration> tryAcquire(String client) {
+    public Optional<Duration> tryAcquire(String client) {
         Bucket bucket = buckets.get(client, ignored -> newBucket());
         ConsumptionProbe probe = bucket.tryConsumeAndReturnRemaining(1);
         return probe.isConsumed() ? Optional.empty() : Optional.of(Duration.ofNanos(probe.getNanosToWaitForRefill()));

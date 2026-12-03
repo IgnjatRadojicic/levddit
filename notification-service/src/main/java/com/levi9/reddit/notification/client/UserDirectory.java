@@ -11,4 +11,11 @@ public interface UserDirectory {
      * @throws AuthServiceUnavailableException if auth-service couldn't answer: worth retrying
      */
     Optional<Recipient> findForEmail(long userId);
+
+    /**
+     * A pending sign-up's username and address; empty once it was confirmed, replaced or expired (its code is useless).
+     *
+     * @throws AuthServiceUnavailableException if auth-service couldn't answer: worth retrying
+     */
+    Optional<Recipient> findRegistration(long registrationId);
 }

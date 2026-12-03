@@ -6,15 +6,23 @@ import com.levi9.reddit.auth.entity.User;
 import com.levi9.reddit.auth.entity.UserRole;
 import com.levi9.reddit.auth.exception.ConflictException;
 import com.levi9.reddit.auth.exception.ErrorType;
+import com.levi9.reddit.auth.exception.NotFoundException;
+import com.levi9.reddit.auth.exception.TooManyRequestsException;
 import com.levi9.reddit.auth.repository.UserRepository;
 import com.levi9.reddit.auth.service.AuthService;
+import com.levi9.reddit.auth.service.EmailVerificationService;
+import com.levi9.reddit.auth.service.RegistrationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
 import software.amazon.awssdk.services.sqs.SqsClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -22,6 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -33,18 +42,35 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Register, against real Postgres, following the agreed rules (workspace DECISIONS.md, 2026-11-18):
- * a new public account stays unverified until its code is consumed; a taken username may be named; a taken email must
- * never be named. Each call commits, and results are read back from the database. Verification and welcome events
- * reach the notification queue (Moto) only at their respective transaction commits.
+ * Register, against real Postgres, following the agreed rules (workspace DECISIONS.md, 2026-11-18 and 2026-12-03):
+ * each submitted form waits in pending_registrations and becomes an account only when its emailed code is entered
+ * together with that form's id (the controller keeps it in the browser's session; here it is passed by hand); a taken
+ * username may be named; a taken email must never be named. Each call commits, and results are read back from the
+ * database. Codes and the welcome reach the notification queue (Moto) only at their transaction's commit.
+ * The session itself is tested over HTTP in {@link RegistrationSessionTests}.
  */
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, AuthServiceRegisterTests.TestClock.class})
 @SpringBootTest
 class AuthServiceRegisterTests {
     private static final String PASSWORD = "correct horse battery";
 
+    @TestConfiguration(proxyBeanMethods = false)
+    static class TestClock {
+        @Bean
+        @Primary
+        MutableClock mutableClock() {
+            return new MutableClock();
+        }
+    }
+
     @Autowired
     private AuthService auth;
+
+    @Autowired
+    private RegistrationService registrations;
+
+    @Autowired
+    private EmailVerificationService emailVerification;
 
     @Autowired
     private UserRepository users;
@@ -54,6 +80,12 @@ class AuthServiceRegisterTests {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transaction;
+
+    @Autowired
+    private MutableClock clock;
 
     @Autowired
     private SqsClient sqs;
@@ -68,58 +100,252 @@ class AuthServiceRegisterTests {
 
     @BeforeEach
     void cleanTables() {
-        jdbc.execute("TRUNCATE oauth2_authorization, users RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE oauth2_authorization, pending_registrations, users RESTART IDENTITY CASCADE");
         queue = new NotificationQueue(sqs, queueProperties, json);
         queue.clear();
+        // The per-address email budget lives in memory for the whole context: a day later, every address has it back.
+        clock.advance(Duration.ofDays(1));
     }
 
-    @Test
-    void aRegistrationSendsVerificationAndTheWelcomeOnlyAfterItIsConfirmed() {
-        User created = auth.register(request("welcome_ana", "ana@example.test"));
+    // --- Signing up keeps the form; its code, with its id, creates the account ---
 
-        JsonNode message = queue.awaitEvent("EMAIL_VERIFICATION", created.getId());
-        JsonNode payload = message.get("payload");
-        assertThat(payload.get("userId").asLong()).isEqualTo(created.getId());
-        assertThat(payload.propertyNames()).containsExactlyInAnyOrder("userId", "code");
+    @Test
+    void aSignUpCreatesNoAccountAndEmailsOnlyAnIdAndACode() {
+        long id = auth.register(request("Marko_92", "Marko@Example.test"), null);
+
+        assertThat(users.count()).isZero();
+        JsonNode payload = queue.awaitRegistrationCode(id).get("payload");
+        assertThat(payload.propertyNames()).containsExactlyInAnyOrder("registrationId", "code");
         assertThat(payload.get("code").asString()).matches("\\d{6}");
-        assertThat(created.isVerified()).isFalse();
-        assertThat(created.getVerificationCodeHash()).doesNotContain(payload.get("code").asString());
-
-        assertThat(auth.verifyEmail("ana@example.test", payload.get("code").asString())).isTrue();
-        JsonNode welcome = queue.awaitEvent("USER_REGISTERED", "welcome_ana").get("payload");
-        assertThat(welcome.propertyNames()).containsExactlyInAnyOrder("userId", "username");
-        assertThat(users.findById(created.getId()).orElseThrow().isVerified()).isTrue();
-        assertThat(auth.verifyEmail("ana@example.test", payload.get("code").asString())).isFalse();
+        String storedCode = jdbc.queryForObject("SELECT code_hash FROM pending_registrations WHERE id = ?", String.class, id);
+        assertThat(storedCode).doesNotContain(payload.get("code").asString());
+        String storedPassword = jdbc.queryForObject(
+                "SELECT password_hash FROM pending_registrations WHERE id = ?", String.class, id);
+        assertThat(storedPassword).doesNotContain(PASSWORD);
+        assertThat(passwordEncoder.matches(PASSWORD, storedPassword)).isTrue();
     }
 
     @Test
-    void incorrectVerificationAttemptsInvalidateTheCodeAndResendIssuesANewOne() {
-        User created = auth.register(request("verify_ana", "verify@example.test"));
-        JsonNode first = queue.awaitEvent("EMAIL_VERIFICATION", created.getId()).get("payload");
-        String oldHash = created.getVerificationCodeHash();
+    void theRightCodeCreatesTheAccountAsTypedAndOnlyThenSendsTheWelcome() {
+        long id = auth.register(request("Marko_92", "Marko@Example.test"), null);
+        String code = codeFor(id);
+        queue.assertNoEvent("USER_REGISTERED", "Marko_92", Duration.ofSeconds(1));
+
+        assertThat(auth.verifyEmail("marko@example.test", code, id)).isTrue();
+
+        User saved = users.findByUsernameIgnoringCase("marko_92").orElseThrow();
+        assertThat(saved.getUsername()).isEqualTo("Marko_92");
+        assertThat(saved.getEmail()).isEqualTo("Marko@Example.test");
+        assertThat(saved.getFirstName()).isEqualTo("Marko");
+        assertThat(saved.getLastName()).isEqualTo("Markovic");
+        assertThat(saved.getRole()).isEqualTo(UserRole.USER);
+        assertThat(saved.isVerified()).isTrue();
+        assertThat(saved.isBanned()).isFalse();
+        assertThat(saved.isDeleted()).isFalse();
+        assertThat(passwordEncoder.matches(PASSWORD, saved.getPasswordHash())).isTrue();
+        assertThat(pendingCount()).isZero();
+
+        JsonNode welcome = queue.awaitEvent("USER_REGISTERED", "Marko_92").get("payload");
+        assertThat(welcome.get("userId").asLong()).isEqualTo(saved.getId());
+        assertThat(auth.verifyEmail("marko@example.test", code, id)).isFalse();
+    }
+
+    @Test
+    void theRightCodeWithoutItsFormOrForAnotherAddressConfirmsNothing() {
+        long id = auth.register(request("marko", "marko@example.test"), null);
+        String code = codeFor(id);
+
+        assertThat(auth.verifyEmail("marko@example.test", code, null)).isFalse();
+        assertThat(auth.verifyEmail("other@example.test", code, id)).isFalse();
+        assertThat(users.count()).isZero();
+        assertThat(auth.verifyEmail("marko@example.test", code, id)).isTrue();
+    }
+
+    @Test
+    void fiveWrongCodesBurnTheCodeAndResendIssuesANewOne() {
+        long id = auth.register(request("verify_ana", "verify@example.test"), null);
+        String first = codeFor(id);
 
         for (int attempt = 0; attempt < 5; attempt++) {
-            assertThat(auth.verifyEmail("verify@example.test", "000000")).isFalse();
+            assertThat(auth.verifyEmail("verify@example.test", wrong(first), id)).isFalse();
         }
-        assertThat(users.findById(created.getId()).orElseThrow().getVerificationCodeHash()).isNull();
-        assertThat(auth.verifyEmail("verify@example.test", first.get("code").asString())).isFalse();
+        assertThat(auth.verifyEmail("verify@example.test", first, id)).isFalse();
 
-        auth.resendVerification("verify@example.test");
-        JsonNode resent = queue.awaitEvent("EMAIL_VERIFICATION", created.getId()).get("payload");
-        assertThat(users.findById(created.getId()).orElseThrow().getVerificationCodeHash()).isNotEqualTo(oldHash);
-        assertThat(auth.verifyEmail("verify@example.test", resent.get("code").asString())).isTrue();
+        auth.resendVerification("verify@example.test", id);
+        assertThat(auth.verifyEmail("verify@example.test", codeFor(id), id)).isTrue();
+        assertThat(users.count()).isEqualTo(1);
     }
 
     @Test
-    void aRejectedRegistrationIsNotReported() {
-        User first = auth.register(request("taken", "first@example.test"));
-        queue.awaitEvent("EMAIL_VERIFICATION", first.getId());
+    void anExpiredCodeFailsButResendWorksUntilTheFormItselfExpires() {
+        long id = auth.register(request("late_ana", "late@example.test"), null);
+        String code = codeFor(id);
 
-        assertThatThrownBy(() -> auth.register(request("TAKEN", "second@example.test")))
-                .isInstanceOf(ConflictException.class);
-        queue.assertNoEvent("EMAIL_VERIFICATION", first.getId(), Duration.ofSeconds(2));
-        queue.assertNoEvent("USER_REGISTERED", "TAKEN", Duration.ofSeconds(2));
+        clock.advance(Duration.ofMinutes(16));
+        assertThat(auth.verifyEmail("late@example.test", code, id)).isFalse();
+        auth.resendVerification("late@example.test", id);
+        assertThat(auth.verifyEmail("late@example.test", codeFor(id), id)).isTrue();
     }
+
+    @Test
+    void anExpiredFormCannotBeConfirmedOrResent() {
+        long id = auth.register(request("gone_ana", "gone@example.test"), null);
+        queue.awaitRegistrationCode(id);
+
+        clock.advance(Duration.ofHours(1));
+        auth.resendVerification("gone@example.test", id);
+        assertNoCode(id);
+        assertThatThrownBy(() -> registrations.getForEmail(id)).isInstanceOf(NotFoundException.class);
+    }
+
+    // --- Nobody else's form is ever replaced, and one inbox gets a bounded number of codes ---
+
+    @Test
+    void anotherSignUpForTheSameAddressLeavesTheFirstFormAndItsCodeAlone() {
+        long victim = auth.register(request("alice", "victim@example.test"), null);
+        String victimCode = codeFor(victim);
+        long attacker = auth.register(new RegisterDTO("mallory", "VICTIM@example.test", "attacker password", "M", "M"), null);
+        String attackerCode = codeFor(attacker);
+
+        assertThat(pendingCount()).isEqualTo(2);
+        assertThat(auth.verifyEmail("victim@example.test", attackerCode, victim)).isFalse();
+        assertThat(auth.verifyEmail("victim@example.test", victimCode, victim)).isTrue();
+
+        User saved = users.findByUsernameIgnoringCase("alice").orElseThrow();
+        assertThat(passwordEncoder.matches(PASSWORD, saved.getPasswordHash())).isTrue();
+        assertThat(users.findByUsernameIgnoringCase("mallory")).isEmpty();
+        assertThat(pendingCount()).isZero();
+        assertThat(auth.verifyEmail("victim@example.test", attackerCode, attacker)).isFalse();
+    }
+
+    @Test
+    void signingUpAgainFromTheSameBrowserReplacesItsOwnForm() {
+        long id = auth.register(request("first_try", "same@example.test"), null);
+        String firstCode = codeFor(id);
+        long again = auth.register(new RegisterDTO("second_try", "same@example.test", "another long password", "A", "A"), id);
+        String secondCode = codeFor(again);
+
+        assertThat(again).isEqualTo(id);
+        assertThat(pendingCount()).isEqualTo(1);
+        assertThat(auth.verifyEmail("same@example.test", firstCode, id)).isFalse();
+        assertThat(auth.verifyEmail("same@example.test", secondCode, id)).isTrue();
+        User saved = users.findByUsernameIgnoringCase("second_try").orElseThrow();
+        assertThat(passwordEncoder.matches("another long password", saved.getPasswordHash())).isTrue();
+    }
+
+    @Test
+    void oneAddressGetsAtMostFiveCodesAnHourAcrossSignUpsAndResends() {
+        long id = auth.register(request("busy_ana", "busy@example.test"), null);
+        queue.awaitRegistrationCode(id);
+        for (int resend = 0; resend < 4; resend++) {
+            auth.resendVerification("busy@example.test", id);
+            queue.awaitRegistrationCode(id);
+        }
+
+        auth.resendVerification("busy@example.test", id);
+        assertNoCode(id);
+        assertThatThrownBy(() -> auth.register(request("someone_else", "BUSY@example.test"), null))
+                .isInstanceOf(TooManyRequestsException.class);
+
+        clock.advance(Duration.ofMinutes(12));
+        auth.resendVerification("busy@example.test", id);
+        queue.awaitRegistrationCode(id);
+    }
+
+    // --- A pending username is held, but not for long ---
+
+    @Test
+    void aPendingUsernameIsHeldAgainstOtherForms() {
+        auth.register(request("Marko", "marko@example.test"), null);
+
+        assertThatThrownBy(() -> auth.register(request("mARKO", "other@example.test"), null))
+                .isInstanceOfSatisfying(ConflictException.class,
+                        e -> assertThat(e.getErrorType()).isEqualTo(ErrorType.USERNAME_TAKEN));
+        assertThat(pendingCount()).isEqualTo(1);
+    }
+
+    @Test
+    void anExpiredFormFreesItsUsername() {
+        auth.register(request("marko", "marko@example.test"), null);
+        clock.advance(Duration.ofHours(1));
+
+        long id = auth.register(request("marko", "other@example.test"), null);
+
+        assertThat(pendingCount()).isEqualTo(1);
+        assertThat(auth.verifyEmail("other@example.test", codeFor(id), id)).isTrue();
+    }
+
+    @Test
+    void theHourlyCleanupDeletesOnlyExpiredForms() {
+        auth.register(request("old_one", "old@example.test"), null);
+        clock.advance(Duration.ofMinutes(59));
+        auth.register(request("new_one", "new@example.test"), null);
+        clock.advance(Duration.ofMinutes(1));
+
+        assertThat(registrations.purgeExpired()).isEqualTo(1);
+        assertThat(jdbc.queryForList("SELECT username FROM pending_registrations", String.class))
+                .containsExactly("new_one");
+    }
+
+    @Test
+    void aUsernameTakenBeforeTheCodeIsEnteredDropsTheForm() {
+        long id = auth.register(request("marko", "marko@example.test"), null);
+        String code = codeFor(id);
+        auth.createByAdmin(request("MARKO", "admin-made@example.test"), UserRole.USER);
+
+        assertThat(auth.verifyEmail("marko@example.test", code, id)).isFalse();
+
+        assertThat(pendingCount()).isZero();
+        assertThat(users.count()).isEqualTo(1);
+        queue.assertNoEvent("USER_REGISTERED", "marko", Duration.ofSeconds(2));
+    }
+
+    // --- Taken by an existing account ---
+
+    @Test
+    void rejectsAUsernameOfAnAccountIgnoringCaseAndKeepsNothing() {
+        auth.createByAdmin(request("Marko", "marko@example.test"), UserRole.USER);
+
+        assertThatThrownBy(() -> auth.register(request("mARKO", "other@example.test"), null))
+                .isInstanceOfSatisfying(ConflictException.class,
+                        e -> assertThat(e.getErrorType()).isEqualTo(ErrorType.USERNAME_TAKEN));
+        assertThat(pendingCount()).isZero();
+    }
+
+    @Test
+    void rejectsAnEmailOfAnAccountIgnoringCaseWithoutRevealingIt() {
+        auth.createByAdmin(request("marko", "marko@example.test"), UserRole.USER);
+
+        assertThatThrownBy(() -> auth.register(request("ana", "MARKO@example.test"), null))
+                .isInstanceOfSatisfying(ConflictException.class, e -> {
+                    assertThat(e.getErrorType()).isEqualTo(ErrorType.REGISTRATION_FAILED);
+                    assertThat(e.getMessage()).doesNotContainIgnoringCase("email")
+                            .doesNotContainIgnoringCase("marko@example.test");
+                });
+        assertThat(pendingCount()).isZero();
+    }
+
+    @Test
+    void namesTheUsernameWhenBothUsernameAndEmailAreTaken() {
+        auth.createByAdmin(request("marko", "marko@example.test"), UserRole.USER);
+
+        assertThatThrownBy(() -> auth.register(request("marko", "marko@example.test"), null))
+                .isInstanceOfSatisfying(ConflictException.class,
+                        e -> assertThat(e.getErrorType()).isEqualTo(ErrorType.USERNAME_TAKEN));
+    }
+
+    @Test
+    void aChangedAddressIsStillConfirmedThroughTheSameEndpointWithoutAForm() {
+        User marko = auth.createByAdmin(request("marko", "marko@example.test"), UserRole.USER);
+        transaction.executeWithoutResult(status -> emailVerification.issue(users.findUserById(marko.getId()).orElseThrow()));
+        String code = queue.awaitEvent("EMAIL_VERIFICATION", marko.getId()).get("payload").get("code").asString();
+
+        assertThat(auth.verifyEmail("marko@example.test", code, null)).isTrue();
+        assertThat(users.findById(marko.getId()).orElseThrow().isVerified()).isTrue();
+        queue.assertNoEvent("USER_REGISTERED", "marko", Duration.ofSeconds(2));
+    }
+
+    // --- Admin creation is unchanged: an account at once, no code, no welcome ---
 
     @Test
     void anAccountCreatedByAnAdminIsNotReported() {
@@ -139,90 +365,28 @@ class AuthServiceRegisterTests {
             assertThat(passwordEncoder.matches(PASSWORD, saved.getPasswordHash())).isTrue();
             assertThat(saved.isBanned()).isFalse();
             assertThat(saved.isDeleted()).isFalse();
+            assertThat(saved.isVerified()).isTrue();
         }
-        auth.register(request("public_user", "public@example.test"));
-        assertThat(users.findByUsernameIgnoringCase("public_user").orElseThrow().getRole()).isEqualTo(UserRole.USER);
     }
 
-    @Test
-    void createsAUserAccountWithTheGivenDetails() {
-        auth.register(request("Marko_92", "Marko@Example.test"));
-
-        User saved = users.findByUsernameIgnoringCase("marko_92").orElseThrow();
-        assertThat(saved.getUsername()).isEqualTo("Marko_92");
-        assertThat(saved.getEmail()).isEqualTo("Marko@Example.test");
-        assertThat(saved.getFirstName()).isEqualTo("Marko");
-        assertThat(saved.getLastName()).isEqualTo("Markovic");
-        assertThat(saved.getRole()).isEqualTo(UserRole.USER);
-        assertThat(saved.isBanned()).isFalse();
-        assertThat(saved.isDeleted()).isFalse();
-    }
+    // --- Two sign-ups at the same moment ---
 
     @Test
-    void storesOnlyAHashOfThePassword() {
-        auth.register(request("marko", "marko@example.test"));
-
-        String stored = users.findByUsernameIgnoringCase("marko").orElseThrow().getPasswordHash();
-        assertThat(stored).isNotEqualTo(PASSWORD).doesNotContain(PASSWORD);
-        assertThat(passwordEncoder.matches(PASSWORD, stored)).isTrue();
-    }
-
-    @Test
-    void returnsTheSavedUserWithItsId() {
-        User returned = auth.register(request("marko", "marko@example.test"));
-
-        assertThat(returned.getId()).isEqualTo(users.findByUsernameIgnoringCase("marko").orElseThrow().getId());
-        assertThat(returned.getUsername()).isEqualTo("marko");
-    }
-
-    @Test
-    void rejectsATakenUsernameIgnoringCaseAndSavesNothing() {
-        auth.register(request("Marko", "marko@example.test"));
-
-        assertThatThrownBy(() -> auth.register(request("mARKO", "other@example.test")))
-                .isInstanceOfSatisfying(ConflictException.class,
-                        e -> assertThat(e.getErrorType()).isEqualTo(ErrorType.USERNAME_TAKEN));
-        assertThat(users.count()).isEqualTo(1);
-    }
-
-    @Test
-    void rejectsATakenEmailIgnoringCaseWithoutRevealingIt() {
-        auth.register(request("marko", "marko@example.test"));
-
-        assertThatThrownBy(() -> auth.register(request("ana", "MARKO@example.test")))
-                .isInstanceOfSatisfying(ConflictException.class, e -> {
-                    assertThat(e.getErrorType()).isEqualTo(ErrorType.REGISTRATION_FAILED);
-                    assertThat(e.getMessage()).doesNotContainIgnoringCase("email")
-                            .doesNotContainIgnoringCase("marko@example.test");
-                });
-        assertThat(users.count()).isEqualTo(1);
-    }
-
-    @Test
-    void namesTheUsernameWhenBothUsernameAndEmailAreTaken() {
-        auth.register(request("marko", "marko@example.test"));
-
-        assertThatThrownBy(() -> auth.register(request("marko", "marko@example.test")))
-                .isInstanceOfSatisfying(ConflictException.class,
-                        e -> assertThat(e.getErrorType()).isEqualTo(ErrorType.USERNAME_TAKEN));
-    }
-
-    @Test
-    void twoSimultaneousRegistrationsOfOneUsernameGiveOneAccountAndOneConflict() throws Exception {
+    void twoSimultaneousSignUpsOfOneUsernameKeepOneAndNameTheConflict() throws Exception {
         List<Outcome> outcomes = registerAtTheSameMoment(
                 request("marko", "first@example.test"), request("MARKO", "second@example.test"));
 
         assertThat(outcomes).containsExactlyInAnyOrder(Outcome.CREATED, Outcome.USERNAME_TAKEN);
-        assertThat(users.count()).isEqualTo(1);
+        assertThat(pendingCount()).isEqualTo(1);
     }
 
     @Test
-    void twoSimultaneousRegistrationsOfOneEmailGiveOneAccountAndOneHiddenConflict() throws Exception {
-        List<Outcome> outcomes = registerAtTheSameMoment(
-                request("marko", "same@example.test"), request("ana", "SAME@example.test"));
+    void twoSimultaneousSignUpsOfOneEmailKeepBothForms() throws Exception {
+        String email = "same-" + UUID.randomUUID() + "@example.test";
+        List<Outcome> outcomes = registerAtTheSameMoment(request("marko", email), request("ana", email.toUpperCase()));
 
-        assertThat(outcomes).containsExactlyInAnyOrder(Outcome.CREATED, Outcome.REGISTRATION_FAILED);
-        assertThat(users.count()).isEqualTo(1);
+        assertThat(outcomes).containsExactly(Outcome.CREATED, Outcome.CREATED);
+        assertThat(pendingCount()).isEqualTo(2);
     }
 
     private enum Outcome { CREATED, USERNAME_TAKEN, REGISTRATION_FAILED }
@@ -236,7 +400,7 @@ class AuthServiceRegisterTests {
                 futures.add(pool.submit((Callable<Outcome>) () -> {
                     start.await();
                     try {
-                        auth.register(request);
+                        auth.register(request, null);
                         return Outcome.CREATED;
                     } catch (ConflictException e) {
                         return Outcome.valueOf(e.getErrorType().name());
@@ -254,6 +418,23 @@ class AuthServiceRegisterTests {
             }
             return outcomes;
         }
+    }
+
+    /** The newest code emailed for this form. */
+    private String codeFor(long registrationId) {
+        return queue.awaitRegistrationCode(registrationId).get("payload").get("code").asString();
+    }
+
+    private void assertNoCode(long registrationId) {
+        assertThatThrownBy(() -> queue.awaitRegistrationCode(registrationId)).isInstanceOf(AssertionError.class);
+    }
+
+    private int pendingCount() {
+        return jdbc.queryForObject("SELECT count(*) FROM pending_registrations", Integer.class);
+    }
+
+    private static String wrong(String code) {
+        return code.equals("000000") ? "000001" : "000000";
     }
 
     private static RegisterDTO request(String username, String email) {

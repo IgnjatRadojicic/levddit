@@ -45,13 +45,14 @@ class SecurityConfig {
         var csrfTokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
         http
                 .addFilterAfter(new AdminMaskingFilter(clients, adminAccessTokenDecoder, csrfTokens, prefix), CsrfFilter.class)
-                // The session cookie goes along on every request, so every state-changing call needs the token from
-                // the XSRF-TOKEN cookie in the X-XSRF-TOKEN header. Login and register are left to auth-service,
-                // which checks its own token: one request should not need two.
+                // Auth-service checks its own session CSRF token for these browser-facing endpoints, so they do not
+                // also need the gateway's XSRF-TOKEN cookie/header pair.
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens)
                         .ignoringRequestMatchers(
                                 path.matcher(HttpMethod.POST, "/api/auth/login"),
-                                path.matcher(HttpMethod.POST, "/api/auth/register")))
+                                path.matcher(HttpMethod.POST, "/api/auth/register"),
+                                path.matcher(HttpMethod.POST, "/api/auth/verify-email"),
+                                path.matcher(HttpMethod.POST, "/api/auth/resend-verification")))
                 // spa() only writes the XSRF-TOKEN cookie once something reads the token; this reads it on every request.
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
                 // A failed code exchange (auth-service refused: the account was deleted or banned, or the password

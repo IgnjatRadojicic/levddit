@@ -22,6 +22,7 @@ import com.levi9.reddit.notification.event.NotificationMessage;
 import com.levi9.reddit.notification.event.UserBannedPayload;
 import com.levi9.reddit.notification.event.UserRegisteredPayload;
 import com.levi9.reddit.notification.event.EmailVerificationPayload;
+import com.levi9.reddit.notification.event.RegistrationVerificationPayload;
 import com.levi9.reddit.notification.repository.EmailRepository;
 import java.time.Instant;
 import java.util.Optional;
@@ -82,6 +83,30 @@ class EmailServiceTest {
 
         verify(emails).claim(EVENT, 42L, EmailType.EMAIL_VERIFICATION);
         verify(ses).send(eq("marko@example.test"), any());
+    }
+
+    @Test
+    void aSignUpCodeGoesToThePendingRegistrationAndIsRecordedWithoutAUser() {
+        when(emails.claim(EVENT, null, EmailType.REGISTRATION_VERIFICATION)).thenReturn(true);
+        when(users.findRegistration(7L)).thenReturn(Optional.of(MARKO));
+
+        service.registrationVerification(message("REGISTRATION_VERIFICATION"),
+                new RegistrationVerificationPayload(7L, "012345"));
+
+        verify(emails).claim(EVENT, null, EmailType.REGISTRATION_VERIFICATION);
+        verify(ses).send(eq("marko@example.test"), any());
+        verify(users, org.mockito.Mockito.never()).findForEmail(anyLong());
+    }
+
+    @Test
+    void aSignUpAlreadyConfirmedOrExpiredIsSkippedWithoutARetry() {
+        when(emails.claim(EVENT, null, EmailType.REGISTRATION_VERIFICATION)).thenReturn(true);
+        when(users.findRegistration(7L)).thenReturn(Optional.empty());
+
+        assertThatCode(() -> service.registrationVerification(message("REGISTRATION_VERIFICATION"),
+                new RegistrationVerificationPayload(7L, "012345"))).doesNotThrowAnyException();
+
+        verifyNoInteractions(ses);
     }
 
     @Test

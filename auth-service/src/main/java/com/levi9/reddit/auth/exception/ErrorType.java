@@ -15,6 +15,8 @@ public enum ErrorType {
     RATE_LIMITED,
     USER_BANNED,
     USER_NOT_FOUND,
+    /** Internal lookup only: the pending sign-up was confirmed, replaced or ran out. */
+    REGISTRATION_NOT_FOUND,
     ACCOUNT_DELETION_FORBIDDEN,
     /** Admins cannot be banned, including by themselves. */
     ADMIN_BAN_FORBIDDEN,

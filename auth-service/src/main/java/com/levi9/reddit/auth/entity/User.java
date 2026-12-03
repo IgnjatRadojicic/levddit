@@ -70,9 +70,6 @@ public class User {
     @Column(name = "verification_attempts", nullable = false)
     private int verificationAttempts;
 
-    @Column(name = "verification_welcome", nullable = false)
-    private boolean verificationWelcome;
-
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -108,16 +105,14 @@ public class User {
 
     public void markEmailUnverified() {
         this.verified = false;
-        this.verificationWelcome = false;
         clearVerificationCode();
     }
 
-    public void issueVerificationCode(String codeHash, Instant expiresAt, boolean welcomeAfterVerification) {
+    public void issueVerificationCode(String codeHash, Instant expiresAt) {
         this.verified = false;
         this.verificationCodeHash = Objects.requireNonNull(codeHash, "codeHash");
         this.verificationExpiresAt = Objects.requireNonNull(expiresAt, "expiresAt");
         this.verificationAttempts = 0;
-        this.verificationWelcome = welcomeAfterVerification;
     }
 
     public void recordFailedVerification() {
@@ -130,7 +125,6 @@ public class User {
     public void verifyEmail() {
         this.verified = true;
         clearVerificationCode();
-        this.verificationWelcome = false;
     }
 
     public void expireVerificationCode() {
