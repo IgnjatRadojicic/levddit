@@ -22,8 +22,8 @@ export interface RedirectResponse {
 }
 
 /**
- * `GET /api/auth/csrf`: auth-service's own CSRF token, for login and register only (every other write uses
- * the gateway's XSRF-TOKEN cookie). Send it back as the header named here.
+ * `GET /api/auth/csrf`: auth-service's own CSRF token for login, registration and email verification.
+ * Verification writes also use the gateway's XSRF-TOKEN cookie. Send this token as the header named here.
  */
 export interface CsrfResponse {
   headerName: string

@@ -20,7 +20,7 @@ export interface RequestOptions {
   headers?: Record<string, string>
   /**
    * Send the gateway's CSRF token on a write (POST, PUT, PATCH, DELETE). On by default. Login and register
-   * turn it off: they go to auth-service, which checks its own token (`GET /api/auth/csrf`).
+   * turn it off because the gateway exempts them; verification writes also send auth-service's token.
    */
   xsrf?: boolean
   signal?: AbortSignal
