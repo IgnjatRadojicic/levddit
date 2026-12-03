@@ -105,8 +105,8 @@ describe('login', () => {
 describe('register', () => {
   it('posts JSON with auth-service\'s token', async () => {
     const request = { username: 'ana_k', email: 'ana@levi9.com', password: 'correct horse battery', firstName: 'Ana', lastName: 'K' }
-    backend(json(201, { id: 7, username: 'ana_k', email: 'ana@levi9.com', firstName: 'Ana', lastName: 'K' }))
-    expect((await register(request)).id).toBe(7)
+    backend(new Response(null, { status: 202 }))
+    await expect(register(request)).resolves.toBeUndefined()
 
     const [url, init] = sent()[0] ?? []
     expect(url).toBe('/api/auth/register')

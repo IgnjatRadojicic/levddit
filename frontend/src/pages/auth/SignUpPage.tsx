@@ -53,7 +53,7 @@ function fieldErrorsFrom(error: unknown): Errors {
 
 /**
  * `/signup?email=`: create an account, verify its email, then log in with the same email and password.
- * `/signup?verify=1&email=` opens the verification form from the email-change confirmation message.
+ * `/signup?verify=1&email=` opens the verification form from a code email (a new sign-up or a changed address).
  */
 export function SignUpPage() {
   const [params] = useSearchParams()

@@ -1,5 +1,4 @@
 import type { CsrfResponse, LoginRequest, MeResponse, RedirectResponse, RegisterRequest, VerifyEmailRequest, VerifyEmailResponse } from './contracts/auth'
-import type { UserProfileResponse } from './contracts/users'
 import { isApiError } from './errors'
 import { http } from './http'
 
@@ -56,10 +55,13 @@ export function login({ email, password }: LoginRequest): Promise<RedirectRespon
   )
 }
 
-/** `POST /api/auth/register`: creates the account (201), without logging in. Errors: see `RegisterRequest`. */
-export function register(request: RegisterRequest): Promise<UserProfileResponse> {
+/**
+ * `POST /api/auth/register`: keeps the sign-up and emails a code (202, no body). The account exists only once
+ * `verifyEmail` succeeds. Errors: see `RegisterRequest`.
+ */
+export function register(request: RegisterRequest): Promise<void> {
   return withAuthCsrf(csrf =>
-    http<UserProfileResponse>('/api/auth/register', {
+    http<void>('/api/auth/register', {
       method: 'POST',
       body: request,
       headers: { [csrf.headerName]: csrf.token },
