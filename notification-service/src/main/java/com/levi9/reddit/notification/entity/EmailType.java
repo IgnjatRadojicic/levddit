@@ -4,5 +4,7 @@ package com.levi9.reddit.notification.entity;
 public enum EmailType {
     USER_BANNED,
     USER_REGISTERED,
-    EMAIL_VERIFICATION
+    EMAIL_VERIFICATION,
+    /** A sign-up's code, sent before the account exists: stored without a recipient. */
+    REGISTRATION_VERIFICATION
 }

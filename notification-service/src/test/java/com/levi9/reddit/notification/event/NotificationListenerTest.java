@@ -114,6 +114,16 @@ class NotificationListenerTest {
     }
 
     @Test
+    void aSignUpCodeReachesTheEmailService() {
+        listener.receive(event("REGISTRATION_VERIFICATION", """
+                {"registrationId":7,"code":"012345"}"""));
+
+        verify(emails).registrationVerification(any(),
+                eq(new com.levi9.reddit.notification.event.RegistrationVerificationPayload(7L, "012345")));
+        verifyNoInteractions(notifications);
+    }
+
+    @Test
     void aBanWithoutAReasonIsRejected() {
         assertThatThrownBy(() -> listener.receive(event("USER_BANNED", """
                 {"userId":42,"username":"marko"}""")))

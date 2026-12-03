@@ -54,6 +54,23 @@ class HttpUserDirectoryTest {
     }
 
     @Test
+    void pendingRegistration_isLookedUpAtItsOwnPath() {
+        server.expect(requestTo(BASE + "/internal/pending-registrations/7"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"id":7,"username":"ana","email":"ana@example.test"}""", MediaType.APPLICATION_JSON));
+
+        assertThat(directory.findRegistration(7)).contains(new Recipient("ana", "ana@example.test"));
+    }
+
+    @Test
+    void pendingRegistrationGone_isEmpty() {
+        server.expect(requestTo(BASE + "/internal/pending-registrations/7")).andRespond(withResourceNotFound());
+
+        assertThat(directory.findRegistration(7)).isEmpty();
+    }
+
+    @Test
     void notFound_isEmpty() {
         server.expect(requestTo(URL)).andRespond(withResourceNotFound());
 

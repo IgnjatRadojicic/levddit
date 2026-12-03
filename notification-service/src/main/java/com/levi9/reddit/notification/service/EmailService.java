@@ -9,6 +9,7 @@ import com.levi9.reddit.notification.entity.EmailType;
 import com.levi9.reddit.notification.event.NotificationMessage;
 import com.levi9.reddit.notification.event.UserBannedPayload;
 import com.levi9.reddit.notification.event.EmailVerificationPayload;
+import com.levi9.reddit.notification.event.RegistrationVerificationPayload;
 import com.levi9.reddit.notification.event.UserRegisteredPayload;
 import com.levi9.reddit.notification.repository.EmailRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,7 @@ import org.springframework.transaction.support.TransactionOperations;
 
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Sends email while the listener still holds the message, so SQS retries a temporary failure
@@ -31,7 +33,7 @@ import java.util.function.Function;
  * email but before the commit, one duplicate is possible (accepted). The transaction holds a connection for the
  * lookup and the send, at most about 15 s with their timeouts.
  * <p>
- * Logs carry user ids, never addresses.
+ * Logs carry user or registration ids, never addresses.
  */
 @Slf4j
 @Service
@@ -58,28 +60,41 @@ public class EmailService {
                 recipient -> templates.verification(recipient.email(), payload.code()));
     }
 
-    // The template is a function of the recipient: the greeting uses the username auth-service has now.
+    /** A sign-up's code. There is no account yet, so the address is the pending registration's and no user is stored. */
+    public void registrationVerification(NotificationMessage message, RegistrationVerificationPayload payload) {
+        long registrationId = payload.registrationId();
+        send(message, null, "registration " + registrationId, EmailType.REGISTRATION_VERIFICATION,
+                () -> users.findRegistration(registrationId),
+                recipient -> templates.verification(recipient.email(), payload.code()));
+    }
+
     private void send(NotificationMessage message, long userId, EmailType type, Function<Recipient, Email> template) {
+        send(message, userId, "user " + userId, type, () -> users.findForEmail(userId), template);
+    }
+
+    // The template is a function of the recipient: the greeting uses the username auth-service has now.
+    private void send(NotificationMessage message, Long recipientId, String who, EmailType type,
+                      Supplier<Optional<Recipient>> lookup, Function<Recipient, Email> template) {
         transaction.executeWithoutResult(status -> {
-            if (!emails.claim(message.eventId(), userId, type)) {
+            if (!emails.claim(message.eventId(), recipientId, type)) {
                 log.info("Already emailed {} {}: repeated delivery", type, message.eventId());
                 return;
             }
-            Optional<Recipient> recipient = users.findForEmail(userId);
+            Optional<Recipient> recipient = lookup.get();
             if (recipient.isEmpty()) {
                 status.setRollbackOnly(); // nothing was sent: no record
-                log.warn("No {} email for {}: user {} is deleted or unknown", type, message.eventId(), userId);
+                log.warn("No {} email for {}: {} is deleted, expired or unknown", type, message.eventId(), who);
                 return;
             }
             try {
                 sender.send(recipient.get().email(), template.apply(recipient.get()));
             } catch (EmailRejectedException e) {
                 status.setRollbackOnly();
-                log.warn("No {} email for {}: SES rejected the address of user {} ({}, request {})",
-                        type, message.eventId(), userId, e.errorCode(), e.requestId());
+                log.warn("No {} email for {}: SES rejected the address of {} ({}, request {})",
+                        type, message.eventId(), who, e.errorCode(), e.requestId());
                 return;
             }
-            log.info("Emailed {} {} to user {}", type, message.eventId(), userId);
+            log.info("Emailed {} {} to {}", type, message.eventId(), who);
         });
     }
 }
