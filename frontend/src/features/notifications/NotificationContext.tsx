@@ -98,10 +98,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const savePreferences = useMutation({
     mutationFn: ({ preferences: next }: { userId: number | null; preferences: NotificationPreferences }) =>
       updateNotificationPreferences(next),
-    onSuccess: async (saved, variables) => {
-      const key = queryKeys.notifications.preferences(variables.userId)
-      queryClient.setQueryData(key, saved)
-      await queryClient.invalidateQueries({ queryKey: key })
+    // The save reply is the stored state, so no second request is needed.
+    onSuccess: (saved, variables) => {
+      queryClient.setQueryData(queryKeys.notifications.preferences(variables.userId), saved)
     },
   })
 
@@ -133,7 +132,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     unreadLoading: me.isPending || (authenticated && unread.isPending),
     unreadError: authenticated && unread.isError ? messageOf(unread.error) : null,
     preferences: preferences.data ?? DEFAULT_PREFERENCES,
-    preferencesLoading: me.isPending || (authenticated && preferences.isFetching),
+    // Only a load with nothing to show counts; background refreshes keep the current values on screen.
+    preferencesLoading: me.isPending || (authenticated && preferences.data === undefined && (preferences.isPending || preferences.isFetching)),
     preferencesSaving: savePreferences.isPending,
     preferencesLoadError: preferences.isError ? messageOf(preferences.error) : null,
     preferencesSaveError: savePreferences.error ? messageOf(savePreferences.error) : null,

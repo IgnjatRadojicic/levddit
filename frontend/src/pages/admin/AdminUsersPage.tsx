@@ -69,7 +69,7 @@ export function AdminUsersPage() {
     })
   }
   return <section aria-labelledby="admin-users-title" className="grid gap-5">
-    <header className="flex flex-col items-start gap-4">
+    <header className="flex flex-wrap items-start justify-between gap-4">
       <div><h1 id="admin-users-title" className="text-h2">Manage users</h1><p className="mt-1 text-small text-muted">Browse accounts, review their status, and manage access.</p></div>
       <Button onClick={() => { setMessage(''); setCreating(true) }}><Plus className="size-4" aria-hidden="true" />Create user</Button>
     </header>
