@@ -15,19 +15,21 @@ public interface PendingRegistrationRepository extends JpaRepository<PendingRegi
 
     /** Locks the sign-up while its code is checked, replaced or resent, so two requests never both use one code. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select p from PendingRegistration p where lower(p.email) = lower(:email)")
-    Optional<PendingRegistration> findForUpdateByEmail(@Param("email") String email);
+    @Query("select p from PendingRegistration p where p.id = :id")
+    Optional<PendingRegistration> findForUpdateById(@Param("id") Long id);
 
     @Query("select p from PendingRegistration p where lower(p.username) = lower(:username)")
     Optional<PendingRegistration> findByUsernameIgnoringCase(@Param("username") String username);
 
-    /** Frees a username or address whose sign-up ran out, before a new sign-up takes it. */
+    /** Frees a username whose sign-up ran out, before a new sign-up takes it. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            delete from PendingRegistration p
-            where p.expiresAt <= :now and (lower(p.username) = lower(:username) or lower(p.email) = lower(:email))
-            """)
-    int deleteExpiredFor(@Param("username") String username, @Param("email") String email, @Param("now") Instant now);
+    @Query("delete from PendingRegistration p where p.expiresAt <= :now and lower(p.username) = lower(:username)")
+    int deleteExpiredByUsername(@Param("username") String username, @Param("now") Instant now);
+
+    /** Once one form for an address is confirmed, the others (anyone else's attempts) can never be. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from PendingRegistration p where lower(p.email) = lower(:email)")
+    int deleteByEmailIgnoringCase(@Param("email") String email);
 
     @Modifying
     @Query("delete from PendingRegistration p where p.expiresAt <= :now")

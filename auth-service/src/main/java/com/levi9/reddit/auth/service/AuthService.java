@@ -32,11 +32,12 @@ public class AuthService {
     private final RegistrationService registrations;
 
     /**
-     * Keeps a USER sign-up until its emailed code is entered; no account exists before that. The username is checked
-     * first, so when both are taken the answer is the harmless {@code USERNAME_TAKEN}.
+     * Keeps a USER sign-up form until its emailed code is entered; no account exists before that. Answers the form's id
+     * for the caller to keep in the browser's session ({@code ownAttemptId}: the one it already holds, if any). The
+     * username is checked first, so when both are taken the answer is the harmless {@code USERNAME_TAKEN}.
      */
-    public void register(RegisterDTO request) {
-        registrations.register(request);
+    public long register(RegisterDTO request, Long ownAttemptId) {
+        return registrations.register(request, ownAttemptId);
     }
 
     /**
@@ -49,22 +50,23 @@ public class AuthService {
     }
 
     /**
-     * One endpoint confirms both kinds of address: an account's changed email, else a pending sign-up. Registering
-     * never starts with a taken address, so an address belongs to at most one of them.
+     * One endpoint confirms both kinds of address: an account's changed email, else the sign-up form this browser
+     * submitted ({@code attemptId} from its session; null if none). Registering never starts with a taken address, so
+     * an address belongs to an account or to sign-up forms, never both.
      */
     @Transactional
-    public boolean verifyEmail(String email, String code) {
+    public boolean verifyEmail(String email, String code, Long attemptId) {
         return users.existsByEmailIgnoringCase(email)
                 ? verification.verify(email, code)
-                : registrations.verify(email, code);
+                : registrations.verify(attemptId, email, code);
     }
 
     @Transactional
-    public void resendVerification(String email) {
+    public void resendVerification(String email, Long attemptId) {
         if (users.existsByEmailIgnoringCase(email)) {
             verification.resend(email);
         } else {
-            registrations.resend(email);
+            registrations.resend(attemptId, email);
         }
     }
 

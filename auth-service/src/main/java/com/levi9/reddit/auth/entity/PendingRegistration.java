@@ -14,8 +14,9 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * A public sign-up waiting for its email code. It becomes a {@link User} only when the code is entered, so the
- * password is already hashed here exactly as {@code users} stores it.
+ * One submitted sign-up form, waiting for its email code. It becomes a {@link User} only when the code is entered in
+ * the browser that submitted it (its session holds this row's id), so the password is already hashed here exactly as
+ * {@code users} stores it.
  */
 @Entity
 @Table(name = "pending_registrations")
@@ -23,7 +24,6 @@ import java.util.Objects;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PendingRegistration {
     public static final int MAX_ATTEMPTS = 5;
-    public static final int MAX_RESENDS = 5;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -53,9 +53,6 @@ public class PendingRegistration {
     @Column(nullable = false)
     private int attempts;
 
-    @Column(nullable = false)
-    private int resends;
-
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
@@ -68,12 +65,11 @@ public class PendingRegistration {
         fill(username, passwordHash, firstName, lastName, expiresAt);
     }
 
-    /** Signing up again with the same address: the newest form wins and the resend count starts over. */
+    /** The same browser submitted the form again (a typo fixed, say): its newer answers replace its older ones. */
     public void replace(String username, String email, String passwordHash, String firstName, String lastName,
                         Instant expiresAt) {
         this.email = Objects.requireNonNull(email, "email");
         fill(username, passwordHash, firstName, lastName, expiresAt);
-        this.resends = 0;
     }
 
     public boolean isExpired(Instant now) {
@@ -84,18 +80,10 @@ public class PendingRegistration {
         return codeHash != null && now.isBefore(codeExpiresAt);
     }
 
-    public boolean canResend() {
-        return resends < MAX_RESENDS;
-    }
-
     public void issueCode(String codeHash, Instant codeExpiresAt) {
         this.codeHash = Objects.requireNonNull(codeHash, "codeHash");
         this.codeExpiresAt = Objects.requireNonNull(codeExpiresAt, "codeExpiresAt");
         this.attempts = 0;
-    }
-
-    public void recordResend() {
-        this.resends++;
     }
 
     /** A wrong code. The fifth one burns the code, so guessing needs a resend every five tries. */

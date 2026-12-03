@@ -20,6 +20,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
@@ -60,7 +61,7 @@ class AuthControllerTest {
                 .andExpect(header().doesNotExist("Location"))
                 .andExpect(content().string(""));
 
-        verify(auth).register(any(RegisterDTO.class));
+        verify(auth).register(any(RegisterDTO.class), isNull());
     }
 
     // --- Only register is open, and only with the CSRF token ---
@@ -81,7 +82,7 @@ class AuthControllerTest {
 
     @Test
     void emailVerificationAndResendArePublicButRequireCsrf() throws Exception {
-        when(auth.verifyEmail("marko@example.test", "012345")).thenReturn(true);
+        when(auth.verifyEmail("marko@example.test", "012345", null)).thenReturn(true);
 
         postJson("/api/auth/verify-email", """
                 {"email":"marko@example.test","code":"012345"}""")
@@ -91,8 +92,8 @@ class AuthControllerTest {
                 {"email":"marko@example.test"}""")
                 .andExpect(status().isAccepted());
 
-        verify(auth).verifyEmail("marko@example.test", "012345");
-        verify(auth).resendVerification("marko@example.test");
+        verify(auth).verifyEmail("marko@example.test", "012345", null);
+        verify(auth).resendVerification("marko@example.test", null);
     }
 
     // --- Bad input: 400 before the service runs ---
@@ -141,11 +142,11 @@ class AuthControllerTest {
     @Test
     void takenUsernameAndFailedRegistrationAre409() throws Exception {
         doThrow(new ConflictException(ErrorType.USERNAME_TAKEN, "Username is already taken"))
-                .when(auth).register(any());
+                .when(auth).register(any(), any());
         expectProblem(postJson("/api/auth/register", REGISTER_BODY), 409, "USERNAME_TAKEN");
 
         doThrow(new ConflictException(ErrorType.REGISTRATION_FAILED, "Registration failed, please check your details"))
-                .when(auth).register(any());
+                .when(auth).register(any(), any());
         expectProblem(postJson("/api/auth/register", REGISTER_BODY), 409, "REGISTRATION_FAILED")
                 .andExpect(content().string(not(containsString("marko@example.test"))));
     }

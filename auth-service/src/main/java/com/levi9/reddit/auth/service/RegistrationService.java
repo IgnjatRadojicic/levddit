@@ -6,13 +6,15 @@ import com.levi9.reddit.auth.entity.PendingRegistration;
 import com.levi9.reddit.auth.entity.User;
 import com.levi9.reddit.auth.exception.ErrorType;
 import com.levi9.reddit.auth.exception.NotFoundException;
+import com.levi9.reddit.auth.exception.TooManyRequestsException;
 import com.levi9.reddit.auth.notification.NotificationEvent;
 import com.levi9.reddit.auth.notification.NotificationEventType;
 import com.levi9.reddit.auth.notification.RegistrationVerificationPayload;
 import com.levi9.reddit.auth.notification.UserRegisteredPayload;
 import com.levi9.reddit.auth.repository.PendingRegistrationRepository;
 import com.levi9.reddit.auth.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
+import com.levi9.reddit.auth.security.RateLimitProperties;
+import com.levi9.reddit.auth.security.RateLimiter;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -22,33 +24,50 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
+import java.util.Optional;
 
 /**
- * Public sign-up. The form is kept in {@code pending_registrations} and the account is created only when the emailed
- * code is entered, so {@code users} never holds an address nobody proved they own. Same error rules as before: a taken
- * username may be named, a taken email never is.
+ * Public sign-up. Each submitted form is kept in {@code pending_registrations} and the account is created only when
+ * its emailed code is entered in the browser that submitted it: the caller keeps the returned id in that browser's
+ * session and passes it back. The code proves the inbox, the session proves who filled in the form, so a code can
+ * never confirm someone else's form for your address. Same error rules as before: a taken username may be named, a
+ * taken email never is.
  */
 @Service
-@RequiredArgsConstructor
 public class RegistrationService {
-    static final Duration REGISTRATION_LIFETIME = Duration.ofHours(24);
+    /** Longer than the 30-minute session that can confirm it; after that nobody can, so the row only holds a name. */
+    static final Duration REGISTRATION_LIFETIME = Duration.ofHours(1);
 
-    // Unique indexes from V6__pending_registrations.sql. They catch two sign-ups racing past the checks.
+    // Unique index from V6__pending_registrations.sql. It catches two sign-ups racing past the username check.
     private static final String USERNAME_INDEX = "ux_pending_registrations_username_lower";
-    private static final String EMAIL_INDEX = "ux_pending_registrations_email_lower";
 
     private final PendingRegistrationRepository pending;
     private final UserRepository users;
     private final PasswordEncoder passwords;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final RateLimiter codeEmails;
+
+    public RegistrationService(PendingRegistrationRepository pending, UserRepository users, PasswordEncoder passwords,
+                               ApplicationEventPublisher events, Clock clock, RateLimitProperties limits) {
+        this.pending = pending;
+        this.users = users;
+        this.passwords = passwords;
+        this.events = events;
+        this.clock = clock;
+        this.codeEmails = new RateLimiter(limits.codeEmailsPerAddress(), clock);
+    }
 
     /**
-     * Keeps the sign-up and emails its code. Signing up again with the same address replaces the earlier form. The
+     * Keeps the form and emails its code; answers the id to keep in the browser's session. {@code ownAttemptId} is the
+     * id that session already holds, if any: that same browser's earlier form is replaced, nobody else's ever is. The
      * cheap checks run before BCrypt, so a rejected request costs no hashing.
+     *
+     * @throws TooManyRequestsException when this address already got its code emails for the hour
      */
     @Transactional
-    public void register(RegisterDTO request) {
+    public long register(RegisterDTO request, Long ownAttemptId) {
         if (users.existsByUsernameIgnoringCase(request.username())) {
             throw AuthService.usernameTaken();
         }
@@ -56,51 +75,52 @@ public class RegistrationService {
             throw AuthService.registrationFailed();
         }
         Instant now = clock.instant();
-        pending.deleteExpiredFor(request.username(), request.email(), now);
+        pending.deleteExpiredByUsername(request.username(), now);
         boolean usernameHeld = pending.findByUsernameIgnoringCase(request.username())
-                .filter(other -> !other.getEmail().equalsIgnoreCase(request.email()))
+                .filter(other -> !other.getId().equals(ownAttemptId))
                 .isPresent();
         if (usernameHeld) {
             throw AuthService.usernameTaken();
         }
+        codeEmails.tryAcquire(addressKey(request.email())).ifPresent(wait -> {
+            throw new TooManyRequestsException(wait);
+        });
 
         String passwordHash = passwords.encode(request.password());
         Instant expiresAt = now.plus(REGISTRATION_LIFETIME);
-        PendingRegistration registration = pending.findForUpdateByEmail(request.email())
-                .map(existing -> {
-                    existing.replace(request.username(), request.email(), passwordHash,
+        PendingRegistration registration = ownAttempt(ownAttemptId, now)
+                .map(own -> {
+                    own.replace(request.username(), request.email(), passwordHash,
                             request.firstName(), request.lastName(), expiresAt);
-                    return existing;
+                    return own;
                 })
                 .orElseGet(() -> new PendingRegistration(request.username(), request.email(), passwordHash,
                         request.firstName(), request.lastName(), expiresAt));
         String code = issueCode(registration, now);
         try {
-            // Flush now so a sign-up racing this one fails here, where we can name it.
+            // Flush now so a sign-up racing this one for the username fails here, where we can name it.
             pending.saveAndFlush(registration);
         } catch (DataIntegrityViolationException e) {
-            String index = AuthService.violatedConstraint(e);
-            if (USERNAME_INDEX.equals(index)) {
+            if (USERNAME_INDEX.equals(AuthService.violatedConstraint(e))) {
                 throw AuthService.usernameTaken();
-            }
-            if (EMAIL_INDEX.equals(index)) {
-                throw AuthService.registrationFailed();
             }
             throw e;
         }
         publishCode(registration, code);
+        return registration.getId();
     }
 
     /**
-     * Creates the account when the code is right, and only then sends the welcome. False for an unknown address, a
-     * wrong or expired code, and a username or address taken since signing up (an admin created it, or someone
-     * changed their email to it): that sign-up is dropped and the person registers again.
+     * Creates the account when the code is right for this browser's own form, and only then sends the welcome. False
+     * with no form in the session, for an address that isn't that form's, a wrong or expired code, and a username or
+     * address taken since signing up (an admin created it, or someone changed their email to it): that form is
+     * dropped and the person signs up again. Confirming one form drops every other form for the same address.
      */
     @Transactional
-    public boolean verify(String email, String code) {
+    public boolean verify(Long attemptId, String email, String code) {
         Instant now = clock.instant();
-        PendingRegistration registration = pending.findForUpdateByEmail(email)
-                .filter(found -> !found.isExpired(now))
+        PendingRegistration registration = ownAttempt(attemptId, now)
+                .filter(found -> found.getEmail().equalsIgnoreCase(email))
                 .orElse(null);
         if (registration == null) return false;
         if (!registration.hasLiveCode(now)) {
@@ -112,7 +132,7 @@ public class RegistrationService {
             return false;
         }
 
-        pending.delete(registration);
+        pending.deleteByEmailIgnoringCase(registration.getEmail());
         if (users.existsByUsernameIgnoringCase(registration.getUsername())
                 || users.existsByEmailIgnoringCase(registration.getEmail())) {
             return false;
@@ -121,7 +141,7 @@ public class RegistrationService {
         try {
             user = users.saveAndFlush(registration.toUser());
         } catch (DataIntegrityViolationException e) {
-            // Taken in the moment between the check and the insert. Everything rolls back, so the sign-up stays and
+            // Taken in the moment between the check and the insert. Everything rolls back, so the form stays and
             // the next try with the same code lands in the check above.
             throw AuthService.registrationFailed();
         }
@@ -130,19 +150,17 @@ public class RegistrationService {
         return true;
     }
 
-    /** A new code, at most {@value PendingRegistration#MAX_RESENDS} times per sign-up. Silent either way. */
+    /** A new code for this browser's own form, within the address's hourly email budget. Silent either way. */
     @Transactional
-    public void resend(String email) {
+    public void resend(Long attemptId, String email) {
         Instant now = clock.instant();
-        pending.findForUpdateByEmail(email)
-                .filter(registration -> !registration.isExpired(now) && registration.canResend())
-                .ifPresent(registration -> {
-                    registration.recordResend();
-                    publishCode(registration, issueCode(registration, now));
-                });
+        ownAttempt(attemptId, now)
+                .filter(registration -> registration.getEmail().equalsIgnoreCase(email))
+                .filter(registration -> codeEmails.tryAcquire(addressKey(registration.getEmail())).isEmpty())
+                .ifPresent(registration -> publishCode(registration, issueCode(registration, now)));
     }
 
-    /** Where notification-service sends the code. Gone once the sign-up is confirmed, replaced or expired. */
+    /** Where notification-service sends the code. Gone once the form is confirmed, replaced or expired. */
     @Transactional(readOnly = true)
     public InternalRegistrationDTO getForEmail(long id) {
         Instant now = clock.instant();
@@ -153,10 +171,16 @@ public class RegistrationService {
                 .orElseThrow(() -> new NotFoundException(ErrorType.REGISTRATION_NOT_FOUND, "Registration not found"));
     }
 
-    /** Hourly: forms nobody confirmed within a day. */
+    /** Hourly: forms nobody confirmed in time. */
     @Transactional
     public int purgeExpired() {
         return pending.deleteExpired(clock.instant());
+    }
+
+    // Locked, so two requests from one browser never both use one code.
+    private Optional<PendingRegistration> ownAttempt(Long attemptId, Instant now) {
+        if (attemptId == null) return Optional.empty();
+        return pending.findForUpdateById(attemptId).filter(found -> !found.isExpired(now));
     }
 
     private String issueCode(PendingRegistration registration, Instant now) {
@@ -169,5 +193,9 @@ public class RegistrationService {
     private void publishCode(PendingRegistration registration, String code) {
         events.publishEvent(NotificationEvent.of(NotificationEventType.REGISTRATION_VERIFICATION,
                 new RegistrationVerificationPayload(registration.getId(), code), clock));
+    }
+
+    private static String addressKey(String email) {
+        return email.toLowerCase(Locale.ROOT);
     }
 }

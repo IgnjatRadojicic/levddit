@@ -86,3 +86,8 @@ app:
     resend-verification:
       requests: 3
       per: 1h
+    # Per address, not per IP: how many sign-up code emails one inbox can get, so nobody can flood it by signing up
+    # with someone else's address again and again (2026-12-03).
+    code-emails-per-address:
+      requests: 5
+      per: 1h

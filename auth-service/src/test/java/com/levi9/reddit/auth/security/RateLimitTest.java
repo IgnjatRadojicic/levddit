@@ -87,7 +87,7 @@ class RateLimitTest {
             register(client);
         }
 
-        verify(auth, times(3)).register(any());
+        verify(auth, times(3)).register(any(), any());
     }
 
     @Test
