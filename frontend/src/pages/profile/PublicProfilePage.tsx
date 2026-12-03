@@ -62,9 +62,9 @@ export function PublicProfilePage() {
       )}
       <section aria-labelledby="user-posts-title" className="grid gap-3">
         <h2 id="user-posts-title" className="font-text text-(length:--t-card) leading-[1.3] font-semibold text-ink">
-          Posts by u/{name}
+          Recent posts
         </h2>
-        <PostFeed authorUsername={username} label={`Posts by u/${name}`} emptyText={`u/${name} hasn't posted yet.`} />
+        <PostFeed authorUsername={username} label="Recent posts" emptyText={`u/${name} hasn't posted yet.`} />
       </section>
     </div>
   )

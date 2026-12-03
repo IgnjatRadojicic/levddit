@@ -82,8 +82,8 @@ describe('PublicProfilePage', () => {
       },
     }
     const html = render()
-    expect(html).toMatch(/Posts by u\/(<!-- -->)?ana/)
-    expect(html).toContain('<ul aria-label="Posts by u/ana"')
+    expect(html).toContain('>Recent posts</h2>')
+    expect(html).toContain('<ul aria-label="Recent posts"')
     expect(html).toContain('Release notes')
 
     query.posts = { data: { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 } }

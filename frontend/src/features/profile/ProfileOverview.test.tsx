@@ -49,6 +49,7 @@ describe('ProfileOverview', () => {
     const html = render([post])
     expect(html).toContain('Demo User')
     expect(html).toContain('u/demo_user')
+    expect(html).toContain('aria-hidden="true">DU</span>')
     expect(html).toContain('aria-label="Edit name"')
     expect(html).toContain('aria-current="page"')
     expect(html).toContain('aria-label="Your posts"')
