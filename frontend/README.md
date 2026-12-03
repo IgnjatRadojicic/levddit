@@ -70,6 +70,18 @@ The admin area at `/admin` includes community management, user ban/unban, and po
 The gateway serves the separately built `dist-admin` HTML and assets only to verified administrators.
 Never publish `dist-admin` to the public frontend bucket. The Vite development server is for local use,
 not a security boundary; `/admin` is proxied to the gateway and uses its installed admin build.
+
+For IntelliJ or Maven runs, activate the gateway's `dev` profile and build the frontend once from `frontend/`:
+
+```bash
+APP_PUBLIC_URL=http://localhost:3000 npm run build
+```
+
+The gateway finds `frontend/dist-admin` automatically when its working directory is the project root, `gateway/`,
+or a directory below either. Rebuild after changing the admin UI; `npm run dev` does not rebuild it. For a
+different location, set `ADMIN_UI_LOCATION` to a directory resource URI with a trailing slash. Docker Compose
+sets this to its mounted admin build.
+
 See [the admin flow and backend coverage](docs/ADMIN.md) for supported operations and current API gaps.
 
 ## Styling

@@ -11,9 +11,44 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 class DevAdminUiControllerTest {
     @TempDir Path directory;
+
+    @Test
+    void locatesProjectFromRootModuleOrNestedWorkingDirectoryBeforeBuild() throws Exception {
+        Path frontend = Files.createDirectories(directory.resolve("frontend"));
+        Path gateway = Files.createDirectories(directory.resolve("gateway"));
+        Path nested = Files.createDirectories(gateway.resolve("src/main"));
+        Files.createFile(frontend.resolve("package.json"));
+        Files.createFile(gateway.resolve("pom.xml"));
+
+        var locations = new java.util.ArrayList<String>();
+        for (Path workingDirectory : new Path[]{directory, gateway, nested}) {
+            String location = DevAdminUiController.resolveLocation("", workingDirectory);
+            assertThat(location).endsWith("/frontend/dist-admin/");
+            locations.add(location);
+        }
+        Files.createDirectories(frontend.resolve("dist-admin"));
+        Files.writeString(frontend.resolve("dist-admin/index.html"), "admin");
+        for (String location : locations) {
+            var root = new DefaultResourceLoader().getResource(location);
+            assertThat(root.createRelative("index.html").exists()).isTrue();
+        }
+    }
+
+    @Test
+    void explicitLocationOverridesProjectDiscovery() {
+        assertThat(DevAdminUiController.resolveLocation("file:/opt/admin-ui/", directory))
+                .isEqualTo("file:/opt/admin-ui/");
+    }
+
+    @Test
+    void missingProjectHasActionableError() {
+        assertThatIllegalStateException().isThrownBy(() -> DevAdminUiController.resolveLocation("", directory))
+                .withMessageContaining("ADMIN_UI_LOCATION").withMessageContaining("npm run build");
+    }
 
     @Test
     void servesOnlyAllowlistedFilesWithVerifiedAdminCheck() throws Exception {

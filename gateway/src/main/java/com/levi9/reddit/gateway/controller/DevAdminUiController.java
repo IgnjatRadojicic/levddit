@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 /** Local development only: CloudFront is absent, so the gateway protects the built files itself. */
 @Profile("dev")
@@ -21,7 +23,22 @@ class DevAdminUiController {
     private final Resource root;
 
     DevAdminUiController(ResourceLoader loader, @Value("${app.admin-ui.location}") String location) {
-        root = loader.getResource(location);
+        root = loader.getResource(resolveLocation(location, Path.of("").toAbsolutePath()));
+    }
+
+    /** Find the checkout even when an IDE starts the gateway from the repository or a module directory. */
+    static String resolveLocation(String location, Path workingDirectory) {
+        if (location != null && !location.isBlank()) return location;
+        for (Path candidate = workingDirectory.toAbsolutePath().normalize(); candidate != null; candidate = candidate.getParent()) {
+            if (Files.isRegularFile(candidate.resolve("frontend/package.json"))
+                    && Files.isRegularFile(candidate.resolve("gateway/pom.xml"))) {
+                String uri = candidate.resolve("frontend/dist-admin").toUri().toString();
+                // Resource.createRelative needs a directory URI even before the frontend has been built.
+                return uri.endsWith("/") ? uri : uri + "/";
+            }
+        }
+        throw new IllegalStateException("Cannot locate the project for the admin UI. Start the gateway from the project "
+                + "directory or set ADMIN_UI_LOCATION; build the frontend with APP_PUBLIC_URL=http://localhost:3000 npm run build.");
     }
 
     @GetMapping({"/admin-app", "/admin-app/", "/admin-app/{*path}"})
