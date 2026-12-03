@@ -12,6 +12,9 @@ import com.levi9.reddit.post.exception.CommunityUnavailableException;
 import com.levi9.reddit.post.exception.NotCommunityMemberException;
 import com.levi9.reddit.post.exception.PostNotFoundException;
 import com.levi9.reddit.post.exception.ValidationException;
+import com.levi9.reddit.post.notification.NotificationEventPublisher;
+import com.levi9.reddit.post.notification.NotificationEventType;
+import com.levi9.reddit.post.notification.NotificationPayload;
 import com.levi9.reddit.post.repository.PostRepository;
 import java.time.Clock;
 import java.util.List;
@@ -34,6 +37,7 @@ public class PostCommandService {
     private final NewPostWriter newPosts;
     private final ImageSanitizer imageSanitizer;
     private final Clock clock;
+    private final NotificationEventPublisher notifications;
 
     /**
      * Creates a post with up to three images. Everything that can reject the request (images, community,
@@ -81,7 +85,12 @@ public class PostCommandService {
      */
     @Transactional
     public void delete(long postId, Actor actor) {
-        loadForUpdate(postId).removeBy(actor, clock.instant());
+        Post post = loadForUpdate(postId);
+        if (post.removeBy(actor, clock.instant()) && !post.getAuthorId().equals(actor.id())) {
+            notifications.publishAfterCommit(
+                    NotificationEventType.POST_REMOVED,
+                    new NotificationPayload.PostRemoved(post.getId(), post.getAuthorId(), post.getTitle(), actor.id()));
+        }
     }
 
     // The row lock makes concurrent edits/removals of one post run one after another instead of interleaving.

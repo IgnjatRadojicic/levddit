@@ -129,16 +129,18 @@ public class Post {
      * Soft remove on behalf of a caller: the author or an admin. Idempotent: removing an already removed post
      * succeeds without changes, so the original {@code removedBy} / {@code removedAt} are kept. The permission
      * check comes first, so a stranger is refused whether or not the post is already removed.
+     * Returns whether this call removed the post.
      */
-    public void removeBy(Actor actor, Instant at) {
+    public boolean removeBy(Actor actor, Instant at) {
         Objects.requireNonNull(actor, "actor");
         if (!actor.isAuthorOf(this) && !actor.admin()) {
             throw new PostRemovalForbiddenException(id);
         }
         if (isRemoved()) {
-            return;
+            return false;
         }
         remove(actor.id(), at);
+        return true;
     }
 
     /** Low-level change without permission checks; callers acting for a user use {@link #editBy}. */

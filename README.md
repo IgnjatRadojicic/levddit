@@ -267,7 +267,7 @@ docker compose up --build
 Moto provides local S3 and creates the `levddit-notifications` SQS queue with a
 `levddit-notifications-dlq` dead-letter queue (redrive after five receives), in `eu-central-1`.
 Producer messages use a UUID `eventId`, event `type`, UTC `occurredAt`, and type-specific `payload`; they must not
-include email addresses. Post-service publishes comment creation, comment removal and upvote milestone events
+include email addresses. Post-service publishes comment creation, comment removal, individual post removal and upvote milestone events
 (counted by likes, not by score) through its after-commit helper. Auth-service publishes bans, verification codes and
 verified registrations. The local Mailpit inbox is at http://localhost:8025; SMTP listens on localhost:1025.
 
