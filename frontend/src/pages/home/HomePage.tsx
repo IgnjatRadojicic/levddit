@@ -66,7 +66,8 @@ export function HomePage() {
     <section aria-labelledby="home-title" className="grid gap-4">
       <PageMetadata title="Home" description="Discover the latest posts and discussions from Levi9 communities on Levddit." />
       <header>
-        <h1 id="home-title" className="text-h3">Home</h1>
+        <h1 id="home-title" className="text-h2">Home</h1>
+        <p className="mt-1 text-small text-muted">Explore the latest posts, top discussions, and posts from your communities.</p>
         <div role="group" aria-label="Show" className="mt-3 flex flex-wrap gap-1">
           {VIEWS.map(option => (
             <button
