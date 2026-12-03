@@ -17,7 +17,7 @@ const post: PostResponse = {
   updatedAt: null,
   images: [],
 }
-const community: CommunityResponse = { name: 'react', memberCount: 12 }
+const community: CommunityResponse = { name: 'react', memberCount: 12, joined: false }
 
 describe('buildSuggestionSections', () => {
   it('puts posts before communities and keeps a flat index across both', () => {

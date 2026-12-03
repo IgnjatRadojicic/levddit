@@ -1,6 +1,5 @@
-import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Loader2, Plus, UserMinus, UserPlus } from 'lucide-react'
+import { Loader2, Minus, Plus, UserMinus, UserPlus } from 'lucide-react'
 import { useCurrentUser } from '@/features/users/useCurrentUser'
 import { joinCommunity, leaveCommunity } from '@/shared/api/communities'
 import { queryKeys } from '@/shared/api/queryKeys'
@@ -16,39 +15,54 @@ export interface JoinCommunityButtonProps {
 }
 
 /**
- * The directory row's Join: the endpoint is idempotent, so no per-row membership lookup is needed.
- * The community page uses `CommunityMembershipButton` below, which knows the caller's real state.
+ * A list row's Join/Leave. `joined` comes with the row from the server (list and joined-list responses
+ * carry it), so no per-row membership lookup is needed. A visitor without a session gets the login link.
  */
-export function JoinCommunityButton({ name, className }: JoinCommunityButtonProps) {
-  const [state, setState] = useState<'idle' | 'pending' | 'joined' | 'failed'>('idle')
+export function JoinCommunityButton({ name, joined, className }: JoinCommunityButtonProps & { joined: boolean }) {
+  const { user } = useCurrentUser()
   const client = useQueryClient()
 
-  async function join() {
-    setState('pending')
-    try {
-      await joinCommunity(name)
-      setState('joined')
-      // The sidebar's "Your communities" and the Following feed must show the new join without a reload.
-      void client.invalidateQueries({ queryKey: queryKeys.communities.mine })
-      void client.invalidateQueries({ queryKey: queryKeys.posts.followingPages })
-    } catch {
-      setState('failed')
-    }
+  // Awaited, so the button stays pending until the row's `joined` and member count come back from the
+  // server; otherwise it would flash the old state between the click and the refetch.
+  async function refresh() {
+    void client.invalidateQueries({ queryKey: queryKeys.communities.detail(name) })
+    if (user) void client.invalidateQueries({ queryKey: queryKeys.communities.membership(name, user.id) })
+    void client.invalidateQueries({ queryKey: queryKeys.posts.followingPages })
+    await Promise.all([
+      client.invalidateQueries({ queryKey: queryKeys.communities.lists }),
+      client.invalidateQueries({ queryKey: queryKeys.communities.mine }),
+    ])
   }
 
-  if (state === 'joined') {
-    return <span className={cn('flex-none text-label font-medium text-accent', className)}>Joined</span>
+  const join = useMutation({ mutationFn: () => joinCommunity(name), onSuccess: refresh })
+  const leave = useMutation({ mutationFn: () => leaveCommunity(name), onSuccess: refresh })
+
+  if (user === null) {
+    return (
+      <a href={routes.login} aria-label={`Log in to join l/${name}`} className={cn(actionButton, className)}>
+        <Plus className="size-4" aria-hidden="true" /> Join
+      </a>
+    )
   }
+
+  const pending = user === undefined || join.isPending || leave.isPending
+  const failed = join.isError || leave.isError
 
   return (
     <button
       type="button"
-      disabled={state === 'pending'}
-      onClick={() => void join()}
-      className={cn(actionButton, state === 'failed' && 'border-accent text-accent', className)}
+      disabled={pending}
+      onClick={() => (joined ? leave.mutate() : join.mutate())}
+      className={cn(actionButton, failed && 'border-accent text-accent', className)}
     >
-      {state === 'pending' ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}
-      {state === 'failed' ? 'Retry join' : state === 'pending' ? 'Joining…' : 'Join'}
+      {join.isPending || leave.isPending ? (
+        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+      ) : joined ? (
+        <Minus className="size-4" aria-hidden="true" />
+      ) : (
+        <Plus className="size-4" aria-hidden="true" />
+      )}
+      {join.isPending ? 'Joining…' : leave.isPending ? 'Leaving…' : joined ? (leave.isError ? 'Retry leave' : 'Leave') : join.isError ? 'Retry join' : 'Join'}
     </button>
   )
 }

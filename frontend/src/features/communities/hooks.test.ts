@@ -7,7 +7,7 @@ import { findInactiveCommunity } from './hooks'
 function listFor(names: string[]) {
   const totalPages = Math.max(1, Math.ceil(names.length / 100))
   const pages: PageResponse<CommunityResponse>[] = Array.from({ length: totalPages }, (_, page) => ({
-    content: names.slice(page * 100, (page + 1) * 100).map(name => ({ name, memberCount: 1 })),
+    content: names.slice(page * 100, (page + 1) * 100).map(name => ({ name, memberCount: 1, joined: false })),
     page,
     size: 100,
     totalElements: names.length,

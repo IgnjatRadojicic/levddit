@@ -12,7 +12,7 @@ import { Sidebar, type SidebarProps } from './Sidebar'
 const user: MeResponse = { id: 1, username: 'demo', roles: ['USER'] }
 const communities = (count: number): PageResponse<CommunityResponse> => ({
   // A real page holds at most `size` items, even when more exist in later pages.
-  content: Array.from({ length: Math.min(count, 10) }, (_, i) => ({ name: `community${i}`, memberCount: i + 1 })),
+  content: Array.from({ length: Math.min(count, 10) }, (_, i) => ({ name: `community${i}`, memberCount: i + 1, joined: true })),
   page: 0,
   size: 10,
   totalElements: count,

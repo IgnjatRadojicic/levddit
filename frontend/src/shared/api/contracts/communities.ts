@@ -5,10 +5,12 @@ import type { Instant, PageParams } from './common'
 
 export const COMMUNITY_NAME_PATTERN = /^[A-Za-z0-9_-]{1,50}$/
 
-/** One community in a list: `CommunityResponse.java`. Deliberately small; the detail has the rest. */
+/** One community in a list: `CommunityDTO.java`. Deliberately small; the detail has the rest. */
 export interface CommunityResponse {
   name: string
   memberCount: number
+  /** Whether the caller has joined; always false without a session. */
+  joined: boolean
 }
 
 /** `GET /api/communities/{name}`: `CommunityDetailDTO.java`. Its `id` is what lists and creates posts. */
@@ -19,7 +21,8 @@ export interface CommunityDetailResponse {
   description: string | null
   memberCount: number
   createdAt: Instant
-
+  /** Whether the caller has joined; always false without a session. */
+  joined: boolean
 }
 
 /** `GET /api/communities/{name}/members/me`: whether the caller has joined. Requires a session. */
