@@ -20,63 +20,19 @@
 A small Reddit-style app built during the Levi9 Product & Cloud Engineering internship (2026).
 Users can register, join communities, write posts with images, comment and vote.
 
+**Live:** [levddit.vercel.app](https://levddit.vercel.app/welcome), the forum for Levi9 people in Serbia, the
+Netherlands, Romania and Ukraine.
+
+## What I did
+
+Levddit was built by a team of five. I built the OAuth 2.1 login, with auth-service as the authorization server and
+the gateway keeping the tokens out of the browser. I also wrote most of notification-service (async events over SQS,
+emails through SES), the Terraform that runs the services on ECS Fargate, the image build pipeline, and a large part
+of the React frontend.
+
 ## How it fits together
 
-```mermaid
-flowchart LR
-    user([Browser])
-
-    subgraph stack[docker compose]
-        fe["frontend<br/>React · :3000"]
-        gw["gateway<br/>:8080<br/>routing · CORS · JWT check"]
-
-        subgraph services[Services]
-            auth["auth-service<br/>:8081"]
-            comm["community-service<br/>:8082"]
-            post["post-service<br/>:8083"]
-            notif["notification-service<br/>:8084"]
-        end
-
-        subgraph db[PostgreSQL]
-            sa[(auth schema)]
-            sc[(community schema)]
-            sp[(post schema)]
-            sn[(notification schema)]
-        end
-
-        s3[("S3<br/>(Moto locally)")]
-    end
-
-    user --> fe
-    fe -->|"/api/**"| gw
-    gw -->|"/api/auth, /api/users"| auth
-    gw -->|"/api/communities"| comm
-    gw -->|"/api/posts, /api/comments"| post
-    gw -->|"/api/notifications"| notif
-    gw -.->|"fetches public keys<br/>/.well-known/jwks.json"| auth
-
-    auth --> sa
-    comm --> sc
-    post --> sp
-    notif --> sn
-    post -->|"post images"| s3
-
-    classDef edge    fill:#ffffff,stroke:#0B1F4B,stroke-width:2px,color:#0B1F4B
-    classDef gateway fill:#0B1F4B,stroke:#050f26,stroke-width:2px,color:#ffffff
-    classDef service fill:#163A7A,stroke:#0B1F4B,color:#ffffff
-    classDef schema  fill:#2F5FB3,stroke:#163A7A,color:#ffffff
-    classDef storage fill:#ffffff,stroke:#2F5FB3,stroke-width:2px,stroke-dasharray:4 3,color:#0B1F4B
-
-    class user,fe edge
-    class gw gateway
-    class auth,comm,post,notif service
-    class sa,sc,sp,sn schema
-    class s3 storage
-
-    style stack    fill:transparent,stroke:#0B1F4B,stroke-dasharray:6 4
-    style services fill:transparent,stroke:#163A7A
-    style db       fill:transparent,stroke:#2F5FB3
-```
+![Browser to gateway to four services, each with its own PostgreSQL schema](docs/images/microservices.png)
 
 - **Gateway** is the only backend entry point. It routes by path and checks the JWT signature
   against the auth service's public keys (JWKS). Each service still decides who may do what on
@@ -129,52 +85,7 @@ flowchart LR
 
 One environment in `eu-central-1`, all of it in Terraform under [`infra/`](infra).
 
-```mermaid
-flowchart LR
-    user([Browser])
-
-    cf["CloudFront<br/>HTTPS"]
-    fe[("S3<br/>React build")]
-
-    subgraph vpc[default VPC]
-        alb["ALB<br/>HTTP :80"]
-
-        subgraph ecs[ECS Fargate · Service Connect]
-            gw["gateway"]
-            auth["auth-service"]
-            comm["community-service"]
-            post["post-service"]
-            notif["notification-service"]
-        end
-
-        rds[("RDS PostgreSQL 17<br/>schema per service")]
-    end
-
-    media[("S3<br/>post images")]
-    sm["Secrets Manager"]
-
-    user -->|HTTPS| cf
-    cf -->|"everything else"| fe
-    cf -->|"/api, /oauth2, /login/oauth2,<br/>/connect, /.well-known, /logout"| alb
-    alb --> gw
-    gw --> auth & comm & post & notif
-    gw & auth & comm & post & notif --> rds
-    post --> media
-    ecs -.->|"secrets"| sm
-
-    classDef edge    fill:#ffffff,stroke:#0B1F4B,stroke-width:2px,color:#0B1F4B
-    classDef gateway fill:#0B1F4B,stroke:#050f26,stroke-width:2px,color:#ffffff
-    classDef service fill:#163A7A,stroke:#0B1F4B,color:#ffffff
-    classDef data    fill:#2F5FB3,stroke:#163A7A,color:#ffffff
-
-    class user,cf,alb,sm edge
-    class gw gateway
-    class auth,comm,post,notif service
-    class fe,rds,media data
-
-    style vpc fill:transparent,stroke:#0B1F4B,stroke-dasharray:6 4
-    style ecs fill:transparent,stroke:#163A7A
-```
+![AWS infrastructure: CloudFront, ALB, ECS Fargate, RDS, S3, SQS with a dead-letter queue, and SES](docs/images/aws-infrastructure.png)
 
 | Piece | What it does |
 | --- | --- |
@@ -183,6 +94,8 @@ flowchart LR
 | ECS Fargate | The five services, one task each, 0.5 vCPU / 1 GB. Only the gateway is behind the ALB; the others find each other by name through Service Connect (`http://auth-service:8081`, as in Docker Compose). A failing deployment rolls back by itself. |
 | RDS | One PostgreSQL 17 instance, one database, a schema per service. Flyway creates the schemas on startup. Not publicly reachable. The master password is generated and rotated by RDS; the services read it from Secrets Manager themselves. |
 | S3 | Post images, private and versioned. post-service serves them; the browser never reaches the bucket. |
+| SQS | Async events. auth-service and post-service publish, notification-service reads. Messages that keep failing go to a dead-letter queue. |
+| SES | Sends the verification, welcome and ban emails from notification-service. |
 | Secrets Manager | The JWT signing key and the gateway's OAuth client secret. Terraform creates the secrets empty; the values are put in by hand. |
 | Security groups | The whole network boundary: CloudFront -> ALB -> gateway -> services -> RDS, each accepting only the layer before it. |
 
