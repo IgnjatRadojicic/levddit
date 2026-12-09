@@ -20,6 +20,9 @@
 A small Reddit-style app built during the Levi9 Product & Cloud Engineering internship (2026).
 Users can register, join communities, write posts with images, comment and vote.
 
+<img width="1918" height="930" alt="image" src="https://github.com/user-attachments/assets/dd0d2a6a-4890-42f9-9bbf-1a7ee510b053" />
+
+
 **Live:** [levddit.vercel.app](https://levddit.vercel.app/welcome), the forum for Levi9 people in Serbia, the
 Netherlands, Romania and Ukraine.
 
